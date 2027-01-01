@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="गोदारा डेयरी" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
   <title>वीर तेजाजी - गोदारा डेयरी फार्म</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -575,7 +575,7 @@ function jsonOut_(obj, cb) {
         saleDrafts: {},
         custSearch: '',
         custLedgerId: '',
-        billKind: 'customer', // 'customer' | 'supplier'
+        billKind: 'customer',
         billPartyId: '',
         billFrom: monthStartISO(td),
         billTo: monthEndISO(td),
@@ -786,7 +786,9 @@ function jsonOut_(obj, cb) {
         document.getElementById('ftrTagline').textContent = s.tagline || DEFAULT_TAGLINE;
         document.title = s.dairyName || DEFAULT_NAME;
         const lb = document.getElementById('hdrLogoBox');
-        lb.innerHTML = s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="w-full h-full object-cover" alt="Logo" />` : '🥛';
+        lb.innerHTML = s.logoDataUrl
+          ? `<img src="${s.logoDataUrl}" class="w-full h-full object-cover" alt="Logo" />`
+          : `<img src="./icon.png" class="w-full h-full object-cover" alt="Logo" onerror="this.outerHTML='🥛'" />`;
         updateCloudBadge(cloudStatus);
       }
 
@@ -878,7 +880,6 @@ function jsonOut_(obj, cb) {
         const pExpAmt = pExps.reduce((a, b) => a + (Number(b.amount) || 0), 0);
         const netProfit = pSaleAmt - pPurAmt - pExpAmt;
 
-        // 7-day chart
         const days7 = [];
         for (let i = 6; i >= 0; i--) {
           const d = shiftISO(now, -i);
@@ -889,15 +890,12 @@ function jsonOut_(obj, cb) {
         }
         const maxBar = Math.max(100, ...days7.map(x => Math.max(x.sA, x.eA)));
 
-        // Expense breakdown
         const expMap = {};
         pExps.forEach(e => { expMap[e.cat] = (expMap[e.cat] || 0) + (Number(e.amount) || 0); });
         const expList = Object.entries(expMap).sort((a, b) => b[1] - a[1]).slice(0, 6);
 
-        // Top due customers
         const dueCusts = state.customers.map(c => ({ c, bal: getCustomerBalance(c.id) })).filter(x => x.bal > 0).sort((a, b) => b.bal - a.bal).slice(0, 5);
 
-        // Recent activity
         const recent = [
           ...state.sales.slice(-6).map(s => {
             const c = state.customers.find(x => x.id === s.customerId);
@@ -916,7 +914,6 @@ function jsonOut_(obj, cb) {
         const cowPct = pTotLtr > 0 ? Math.round((pCowLtr / pTotLtr) * 100) : 50;
 
         document.getElementById('tab-dashboard').innerHTML = `
-          <!-- Hero Banner -->
           <div class="rounded-2xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-700 text-white p-4 shadow-lg">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -933,7 +930,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- 4 Live Today KPIs -->
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div onclick="app.switchTab('sales')" class="glass-card p-3 cursor-pointer hover:border-emerald-400 transition">
               <div class="text-[11px] font-bold text-slate-500">🥛 आज की बिक्री</div>
@@ -957,7 +953,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Period Summary -->
           <div class="glass-card p-3.5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-slate-800">📈 व्यापार सारांश (${pr.label})</h3>
@@ -976,9 +971,7 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Charts Row -->
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            <!-- 7-Day Bar Chart -->
             <div class="glass-card p-3.5 lg:col-span-2 space-y-2.5">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-extrabold text-slate-800">📊 पिछले 7 दिन: बिक्री बनाम खर्च</h3>
@@ -1002,7 +995,6 @@ function jsonOut_(obj, cb) {
               </div>
             </div>
 
-            <!-- Cow vs Buffalo Donut -->
             <div class="glass-card p-3.5 flex flex-col justify-between space-y-2">
               <h3 class="text-sm font-extrabold text-slate-800">🐄 गाय बनाम 🐃 भैंस दूध (${pr.label})</h3>
               <div class="flex items-center justify-center gap-4 py-2">
@@ -1020,9 +1012,7 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Expense Breakdown + Top Dues + Recent -->
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            <!-- Expense Analysis -->
             <div class="glass-card p-3.5 space-y-2.5">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-extrabold text-slate-800">💸 खर्च विश्लेषण (${pr.label})</h3>
@@ -1038,7 +1028,6 @@ function jsonOut_(obj, cb) {
               }).join('') : `<div class="text-xs text-slate-400 text-center py-6">इस अवधि में कोई खर्च नहीं</div>`}
             </div>
 
-            <!-- Top Due Customers -->
             <div class="glass-card p-3.5 space-y-2.5">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-extrabold text-slate-800">⚠️ प्रमुख बकाया ग्राहक</h3>
@@ -1058,7 +1047,6 @@ function jsonOut_(obj, cb) {
               `).join('') : `<div class="text-xs text-slate-400 text-center py-6">कोई बकाया नहीं 🎉</div>`}
             </div>
 
-            <!-- Recent Activity -->
             <div class="glass-card p-3.5 space-y-2.5">
               <h3 class="text-sm font-extrabold text-slate-800">🕒 हालिया गतिविधि</h3>
               ${recent.length ? recent.map(r => `
@@ -1142,7 +1130,6 @@ function jsonOut_(obj, cb) {
         document.getElementById('tab-sales').innerHTML = `
           <div class="${wrapCls}">
           ${shiftBanner}
-          <!-- Mobile-Friendly Date + Shift Bar -->
           <div class="glass-card p-3 space-y-2.5">
             <div class="flex items-center gap-2">
               <button type="button" onclick="app.stepSaleDate(-1)" class="w-12 h-12 rounded-xl bg-slate-100 hover:bg-slate-200 font-extrabold text-lg shrink-0">◀</button>
@@ -1162,20 +1149,17 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Shift Summary -->
           <div class="grid grid-cols-3 gap-2">
             <div class="glass-card p-2.5 text-center"><div class="text-[10.5px] font-bold text-amber-700">🐄 गाय दूध</div><div class="text-sm font-extrabold">${fmtQty(totCow)} L</div></div>
             <div class="glass-card p-2.5 text-center"><div class="text-[10.5px] font-bold text-indigo-700">🐃 भैंस दूध</div><div class="text-sm font-extrabold">${fmtQty(totBuf)} L</div></div>
             <div class="glass-card p-2.5 text-center"><div class="text-[10.5px] font-bold text-emerald-700">💰 शिफ्ट कुल</div><div class="text-sm font-extrabold text-emerald-800">${fmtINR(totAmt)}</div></div>
           </div>
 
-          <!-- Search + Add Customer -->
           <div class="flex gap-2">
             <input type="search" value="${esc(ui.saleSearch)}" oninput="app.setSaleSearch(this.value)" placeholder="🔍 ग्राहक खोजें..." class="flex-1 h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-bold" />
             <button type="button" onclick="app.openCustomerModal()" class="px-3.5 h-11 rounded-xl bg-emerald-700 text-white text-xs font-extrabold shrink-0">+ ग्राहक</button>
           </div>
 
-          <!-- Customer Sale Cards -->
           <div class="space-y-2.5">
             ${custs.length ? custs.map(c => {
               const ex = shiftSales.find(s => s.customerId === c.id);
@@ -1378,7 +1362,6 @@ function jsonOut_(obj, cb) {
         const totalPaid = periodPays.reduce((a, b) => a + (Number(b.amount) || 0), 0);
         const netPayable = Math.round((prevBal + periodBillAmt - totalPaid) * 100) / 100;
 
-        // Unified chronological rows: optional previous balance first, then daily milk + payment entries sorted by date
         const rows = [];
         if (prevBal !== 0) {
           rows.push({
@@ -1422,10 +1405,9 @@ function jsonOut_(obj, cb) {
 
         return `
           <div class="html-bill-sheet" id="activeHtmlBillSheet">
-            <!-- Dairy Header -->
             <div class="bill-print-header rounded-xl bg-gradient-to-r from-emerald-900 to-teal-700 text-white p-3 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
-                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="w-11 h-11 rounded-lg bg-white object-cover shrink-0" alt="Logo" />` : `<div class="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center text-xl shrink-0">🥛</div>`}
+                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="w-11 h-11 rounded-lg bg-white object-cover shrink-0" alt="Logo" />` : `<div class="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center text-xl shrink-0 overflow-hidden"><img src="./icon.png" class="w-full h-full object-cover" alt="Logo" onerror="this.outerHTML='🥛'" /></div>`}
                 <div class="min-w-0">
                   <div class="text-base sm:text-lg font-extrabold leading-tight">${esc(dairyName)}</div>
                   <div class="text-[11px] text-amber-200 font-semibold">${esc(tagline)}</div>
@@ -1438,7 +1420,6 @@ function jsonOut_(obj, cb) {
               </div>
             </div>
 
-            <!-- Highlighted Customer / Supplier Name Box -->
             <div class="mt-2 rounded-xl bg-amber-50 border-2 border-amber-400 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div class="text-[10px] font-extrabold text-amber-800">${bd.isSup ? 'सप्लायर का नाम' : 'ग्राहक का नाम'}</div>
@@ -1450,7 +1431,6 @@ function jsonOut_(obj, cb) {
               </div>
             </div>
 
-            <!-- 5 Summary Cards -->
             <div class="grid grid-cols-5 gap-1.5 mt-2">
               <div class="rounded-lg bg-slate-50 border border-slate-200 p-1.5 text-center">
                 <div class="text-[9.5px] font-bold text-slate-500">गाय / भैंस</div>
@@ -1474,7 +1454,6 @@ function jsonOut_(obj, cb) {
               </div>
             </div>
 
-            <!-- 3-Level Table Header -->
             <table class="bill-grid-table">
               <thead>
                 <tr>
@@ -1535,7 +1514,6 @@ function jsonOut_(obj, cb) {
               </tfoot>
             </table>
 
-            <!-- Clean Footer -->
             <div class="mt-2 pt-1.5 border-t border-slate-200 flex flex-wrap justify-between items-center text-[10px] font-bold text-slate-600">
               <span>${esc(dairyName)} — ${esc(tagline)}</span>
               ${s.mobile ? `<span>📞 ${esc(s.mobile)}</span>` : ''}
@@ -1553,7 +1531,6 @@ function jsonOut_(obj, cb) {
         cachedBillData = bd;
 
         document.getElementById('billsContentWrap').innerHTML = `
-          <!-- Controls Card -->
           <div class="glass-card p-3 space-y-2.5">
             <div class="grid grid-cols-2 gap-2">
               <button type="button" onclick="app.setBillKind('customer')" class="h-10 rounded-xl text-xs font-extrabold ${ui.billKind === 'customer' ? 'bg-emerald-700 text-white shadow' : 'bg-slate-100 text-slate-700'}">👥 ग्राहक दूध बिल</button>
@@ -1573,7 +1550,6 @@ function jsonOut_(obj, cb) {
           </div>
 
           ${bd ? `
-            <!-- Action Buttons -->
             <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
               <button type="button" onclick="app.exportPartyBill('pdf_download')" class="h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow">📥 PDF डाउनलोड</button>
               <button type="button" onclick="app.exportPartyBill('pdf_share')" class="h-11 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold shadow">📄 PDF भेजें</button>
@@ -1581,7 +1557,6 @@ function jsonOut_(obj, cb) {
               <button type="button" onclick="app.exportPartyBill('wa_text')" class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">💬 WhatsApp</button>
               <button type="button" onclick="app.printCurrentBill()" class="col-span-2 sm:col-span-1 h-11 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold shadow">🖨️ प्रिंट</button>
             </div>
-            <!-- Instant Native HTML A4 Bill -->
             ${renderHtmlBillSheet(bd)}
           ` : `<div class="glass-card p-8 text-center text-sm text-slate-500 font-bold">बिल देखने के लिए पहले ग्राहक या सप्लायर जोड़ें।</div>`}
         `;
@@ -1589,8 +1564,7 @@ function jsonOut_(obj, cb) {
 
       // ==================== HD 300-DPI CANVAS & PDF ENGINE ====================
       function getLogoImage() {
-        const src = state.settings.logoDataUrl || '';
-        if (!src) return Promise.resolve(null);
+        const src = state.settings.logoDataUrl || './icon.png';
         if (cachedLogoSrc === src && cachedLogoImg) return Promise.resolve(cachedLogoImg);
         return new Promise(res => {
           const img = new Image();
@@ -1615,7 +1589,7 @@ function jsonOut_(obj, cb) {
       }
 
       async function buildHdPartyBillCanvas(bd) {
-        const SCALE = 2; // 2x Super-sampling -> 2480 x 3508 (Crisp 300 DPI A4!)
+        const SCALE = 2;
         const W = 1240, H = 1754;
         const c = document.createElement('canvas');
         c.width = W * SCALE;
@@ -1631,7 +1605,6 @@ function jsonOut_(obj, cb) {
         const tagline = s.tagline || DEFAULT_TAGLINE;
         const logoImg = await getLogoImage();
 
-        // 1. Header Banner
         const grad = ctx.createLinearGradient(40, 32, W - 40, 148);
         grad.addColorStop(0, '#064e3b');
         grad.addColorStop(1, '#0f766e');
@@ -1663,7 +1636,6 @@ function jsonOut_(obj, cb) {
           ctx.fillText(`${s.mobile ? '📞 ' + s.mobile : ''} ${s.address ? '• ' + s.address : ''}`.trim(), textX, 134);
         }
 
-        // Right Badge
         rRect(ctx, W - 295, 50, 235, 80, 12);
         ctx.fillStyle = 'rgba(255,255,255,0.16)';
         ctx.fill();
@@ -1679,7 +1651,6 @@ function jsonOut_(obj, cb) {
         ctx.fillText(`${fmtDateIN(bd.fromD)} - ${fmtDateIN(bd.toD)}`, W - 178, 112);
         ctx.textAlign = 'left';
 
-        // 2. Highlighted Party Box
         rRect(ctx, 40, 162, W - 80, 68, 12);
         ctx.fillStyle = '#fffbeb';
         ctx.fill();
@@ -1699,7 +1670,6 @@ function jsonOut_(obj, cb) {
         if (bd.party.address) ctx.fillText('📍 ' + bd.party.address, W - 58, 216);
         ctx.textAlign = 'left';
 
-        // 3. 5 Summary Cards
         const cards = [
           { t: 'गाय / भैंस', v: `${fmtQty(bd.totCow)} / ${fmtQty(bd.totBuf)} L`, bg: '#f8fafc', bd: '#cbd5e1', c: '#0f172a' },
           { t: bd.prevBal < 0 ? 'पिछला जमा' : 'पिछला बकाया', v: fmtINR(Math.abs(bd.prevBal)), bg: bd.prevBal > 0 ? '#fff7ed' : '#ecfdf5', bd: bd.prevBal > 0 ? '#fdba74' : '#6ee7b7', c: bd.prevBal > 0 ? '#9a3412' : '#065f46' },
@@ -1720,25 +1690,20 @@ function jsonOut_(obj, cb) {
           ctx.fillText(cd.v, cx + cw / 2, 294);
         });
 
-        // 4. Table Header (3 levels)
         const tx = 40, tw = W - 80;
-        const cols = [155, 165, 165, 165, 165, 160, 185]; // sum = 1160
+        const cols = [155, 165, 165, 165, 165, 160, 185];
         const colX = [tx];
         cols.forEach(w => colX.push(colX[colX.length - 1] + w));
 
         let y = 318;
         const h1 = 30, h2 = 30, h3 = 28, totH = h1 + h2 + h3;
 
-        // Main dark green header bg
         ctx.fillStyle = '#064e3b';
         ctx.fillRect(tx, y, tw, totH);
-        // Morning shift amber
         ctx.fillStyle = '#b45309';
         ctx.fillRect(colX[1], y + h1, cols[1] + cols[2], h2);
-        // Evening shift indigo
         ctx.fillStyle = '#3730a3';
         ctx.fillRect(colX[3], y + h1, cols[3] + cols[4], h2);
-        // Sub-types
         ctx.fillStyle = '#fef3c7';
         ctx.fillRect(colX[1], y + h1 + h2, cols[1] + cols[2], h3);
         ctx.fillStyle = '#e0e7ff';
@@ -1775,7 +1740,6 @@ function jsonOut_(obj, cb) {
 
         y += totH;
 
-        // 5. Rows (Auto-fit up to 35+ rows cleanly on 1 A4 page!)
         const availH = H - y - 108;
         const nRows = Math.max(1, bd.rows.length);
         const rh = Math.min(35, Math.max(24, Math.floor(availH / nRows)));
@@ -1826,7 +1790,6 @@ function jsonOut_(obj, cb) {
           y += rh;
         });
 
-        // 6. Total Row
         const tfH = 42;
         ctx.fillStyle = '#064e3b';
         ctx.fillRect(tx, y, tw, tfH);
@@ -1841,7 +1804,6 @@ function jsonOut_(obj, cb) {
         ctx.fillText(fmtQty(bd.totMilk) + ' L', colX[5] + cols[5] / 2, y + 27);
         ctx.fillText(fmtINR(bd.netPayable), colX[6] + cols[6] / 2, y + 27);
 
-        // 7. Footer
         ctx.fillStyle = '#475569';
         ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
         ctx.textAlign = 'left';
@@ -2009,7 +1971,6 @@ function jsonOut_(obj, cb) {
         const mPurs = state.purchases.filter(p => p.date.startsWith(ui.purMonth)).sort((a, b) => b.date.localeCompare(a.date));
 
         document.getElementById('tab-purchase').innerHTML = `
-          <!-- Milk Purchase Entry Card -->
           <div class="glass-card p-3.5 space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="text-sm font-extrabold text-sky-900">🛒 दूध खरीद एंट्री</h3>
@@ -2048,7 +2009,6 @@ function jsonOut_(obj, cb) {
             <button type="button" onclick="app.savePurchaseEntry()" class="w-full h-11 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-extrabold text-sm shadow">✓ खरीद सेव करें (${fmtINR(estAmt)})</button>
           </div>
 
-          <!-- Supplier Accounts List -->
           <div class="glass-card p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-slate-800">👨‍🌾 सप्लायर खाते (${state.suppliers.length})</h3>
@@ -2078,7 +2038,6 @@ function jsonOut_(obj, cb) {
             }).join('') : `<div class="text-xs text-slate-400 text-center py-4">कोई सप्लायर नहीं है</div>`}
           </div>
 
-          <!-- Monthly Purchases List -->
           <div class="glass-card p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-slate-800">📋 मासिक खरीद सूची</h3>
@@ -2108,7 +2067,6 @@ function jsonOut_(obj, cb) {
         const selCat = catInfo(ui.expSelectedCat);
 
         document.getElementById('tab-expenses').innerHTML = `
-          <!-- Month Header + Total -->
           <div class="glass-card p-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div class="text-xs font-bold text-slate-500">मासिक डेयरी खर्च कुल</div>
@@ -2120,7 +2078,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- 18 Expense Category Icon Cards -->
           <div class="glass-card p-3 space-y-2">
             <div class="text-xs font-extrabold text-slate-700">👇 खर्च चुनें (18 श्रेणियाँ):</div>
             <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
@@ -2136,7 +2093,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Expense Entry Form -->
           <form onsubmit="app.saveExpense(event)" class="glass-card p-3.5 space-y-2.5 border-rose-200">
             <div class="text-sm font-extrabold text-rose-800">${selCat.icon} नया खर्च जोड़ें: ${selCat.name}</div>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -2147,7 +2103,6 @@ function jsonOut_(obj, cb) {
             <button type="submit" class="w-full h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm shadow">✓ ${selCat.name} खर्च सेव करें</button>
           </form>
 
-          <!-- Expense List + Filter -->
           <div class="glass-card p-3.5 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-slate-800">📋 खर्च सूची (${filtered.length})</h3>
@@ -2219,12 +2174,11 @@ function jsonOut_(obj, cb) {
         const voices = getSortedVoices();
         const curStyle = s.voiceStyle || 'normal';
         document.getElementById('tab-settings').innerHTML = `
-          <!-- Dairy Profile + Logo -->
           <form onsubmit="app.saveSettings(event)" class="glass-card p-4 space-y-3">
             <h3 class="text-sm font-extrabold text-slate-900">🏪 डेयरी प्रोफ़ाइल व लोगो</h3>
             <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
               <div class="w-14 h-14 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden text-2xl shrink-0">
-                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="w-full h-full object-cover" />` : '🥛'}
+                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="w-full h-full object-cover" />` : `<img src="./icon.png" class="w-full h-full object-cover" onerror="this.outerHTML='🥛'" />`}
               </div>
               <div class="flex flex-wrap gap-1.5">
                 <label class="px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold cursor-pointer">
@@ -2245,7 +2199,6 @@ function jsonOut_(obj, cb) {
             <button type="submit" class="w-full h-11 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow">💾 प्रोफ़ाइल सेव करें</button>
           </form>
 
-          <!-- Shift Background Color Theme Toggle -->
           <div class="glass-card p-4 space-y-2.5 border-indigo-200 bg-indigo-50/40">
             <div class="flex items-center justify-between gap-2">
               <div>
@@ -2261,7 +2214,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Voice Announcement Setting (With Voice List & Styles) -->
           <div class="glass-card p-4 space-y-3 border-amber-200 bg-amber-50/40">
             <div class="flex items-center justify-between gap-2">
               <div>
@@ -2299,7 +2251,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Google Sheet Online / Offline Sync -->
           <div class="glass-card p-4 space-y-3 border-emerald-200 bg-emerald-50/40">
             <div class="flex items-center justify-between gap-2">
               <div>
@@ -2333,7 +2284,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Backup, Demo Data & Reset -->
           <div class="glass-card p-4 space-y-2.5">
             <h3 class="text-sm font-extrabold text-slate-900">💾 बैकअप, डेमो और रीसेट</h3>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -2349,7 +2299,7 @@ function jsonOut_(obj, cb) {
         `;
       }
 
-      // ==================== GOOGLE SHEET SYNC (WITH JSONP + NO-CORS BYPASS FOR MOBILE content://) ====================
+      // ==================== GOOGLE SHEET SYNC ====================
       function validateSheetUrl(url) {
         if (!url) return 'कृपया Google Sheet Web App URL डालें।';
         if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec(\?.*)?$/i.test(url.trim())) {
@@ -2389,7 +2339,6 @@ function jsonOut_(obj, cb) {
           if (j && j.error === 'WRONG_PIN') { updateCloudBadge('err'); if (showMsg) toast('❌ सुरक्षा PIN गलत है'); return; }
           throw new Error('post_fail');
         } catch (e) {
-          // Fallback for mobile File Manager (content://) CORS restriction
           try {
             await fetch(cloudCfg.sheetUrl, { method: 'POST', mode: 'no-cors', body: payload });
             updateCloudBadge('live');
@@ -2502,7 +2451,6 @@ function jsonOut_(obj, cb) {
         closeModal: id => document.getElementById(id).classList.add('hidden'),
         setDashPeriod: p => { ui.dashPeriod = p; renderDashboard(); },
 
-        // Sales
         stepSaleDate: d => {
           ui.saleDate = shiftISO(ui.saleDate, d);
           ui.saleDrafts = {};
@@ -2565,7 +2513,6 @@ function jsonOut_(obj, cb) {
           saveState(); renderActiveTab(); toast('एंट्री हटाई गई');
         },
 
-        // Customers
         setCustSearch: v => { ui.custSearch = v; renderCustomersTab(); },
         openCustLedger: id => { ui.custLedgerId = id; renderCustomersTab(); },
         closeCustLedger: () => { ui.custLedgerId = ''; renderCustomersTab(); },
@@ -2621,7 +2568,6 @@ function jsonOut_(obj, cb) {
           });
         },
 
-        // Bills
         openPartyBill: (kind, partyId) => {
           ui.billKind = kind;
           ui.billPartyId = partyId;
@@ -2673,7 +2619,6 @@ function jsonOut_(obj, cb) {
           window.print();
         },
 
-        // Purchase & Suppliers
         stepPurDate: d => { ui.purDate = shiftISO(ui.purDate, d); renderPurchaseTab(); },
         setPurDate: v => { if (v) { ui.purDate = v; renderPurchaseTab(); } },
         setPurShift: sh => { ui.purShift = sh; renderPurchaseTab(); },
@@ -2752,7 +2697,6 @@ function jsonOut_(obj, cb) {
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `purchases_${ui.purMonth}.csv`);
         },
 
-        // Payments
         openPaymentModal: (kind, partyId) => {
           const party = kind === 'supplier' ? state.suppliers.find(x => x.id === partyId) : state.customers.find(x => x.id === partyId);
           if (!party) return;
@@ -2792,7 +2736,6 @@ function jsonOut_(obj, cb) {
           saveState(); renderActiveTab(); toast('भुगतान हटाया गया');
         },
 
-        // Expenses
         selectExpCat: cid => { ui.expSelectedCat = cid; renderExpensesTab(); },
         setExpMonth: m => { if (m) { ui.expMonth = m; renderExpensesTab(); } },
         setExpFilter: f => { ui.expFilterCat = f; renderExpensesTab(); },
@@ -2813,7 +2756,6 @@ function jsonOut_(obj, cb) {
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `expenses_${ui.expMonth}.csv`);
         },
 
-        // Reports
         setRepRange: (f, t) => { if (f) ui.repFrom = f; if (t) ui.repTo = t; renderReportsTab(); },
         openReportBillModal: async () => {
           cachedRepBill = await buildReportCanvas();
@@ -2839,7 +2781,6 @@ function jsonOut_(obj, cb) {
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `report_${ui.repFrom}_to_${ui.repTo}.csv`);
         },
 
-        // Settings, Voice & Sync
         saveSettings: e => {
           e.preventDefault();
           state.settings.dairyName = document.getElementById('setDairyName').value.trim() || DEFAULT_NAME;
