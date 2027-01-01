@@ -720,7 +720,7 @@ function jsonOut_(obj, cb) {
         repSubTab: 'summary', // 'summary' | 'dues'
         repFrom: monthStartISO(td),
         repTo: td,
-        dueFilter: 'all', // 'all' | 'opening' | 'thisMonth' | 'prevMonth' | 'today' | 'custom'
+        dueFilter: 'prevMonthEnd', // डिफ़ॉल्ट: पिछले माह की अंतिम तारीख तक (इस माह की जमा घटकर, चालू माह बिक्री शामिल नहीं)
         dueCustomFrom: monthStartISO(td),
         dueCustomTo: td,
         dueSearch: ''
@@ -926,6 +926,62 @@ function jsonOut_(obj, cb) {
         const eTot = state.expenses.filter(e => e.mode === 'credit' && e.partyId === partyId && (!beforeDate || e.date < beforeDate)).reduce((a, b) => a + (Number(b.amount) || 0), 0);
         const payTot = state.expensePayments.filter(p => p.partyId === partyId && (!beforeDate || p.date < beforeDate)).reduce((a, b) => a + (Number(b.amount) || 0), 0);
         return Math.round((open + eTot - payTot) * 100) / 100;
+      }
+
+      // पिछले महीने की अंतिम तारीख तक का शुद्ध बकाया (चालू महीने की बिक्री/खरीद बिना जोड़े, इस महीने में जमा/भुगतान घटाकर)
+      function getPartyPrevMonthEndInfo(kind, party, refDate = todayISO()) {
+        const curMonthStart = monthStartISO(refDate);
+        const curMonthEnd = monthEndISO(refDate);
+        const prevMonthEndDate = shiftISO(curMonthStart, -1);
+
+        let prevRaw = 0;
+        let curMonthPays = 0;
+        let curMonthDebits = 0;
+        let totalBal = 0;
+
+        if (kind === 'customer') {
+          prevRaw = getCustomerBalance(party.id, curMonthStart);
+          curMonthPays = state.payments
+            .filter(p => p.customerId === party.id && p.date >= curMonthStart && p.date <= curMonthEnd)
+            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          curMonthDebits = state.sales
+            .filter(s => s.customerId === party.id && s.date >= curMonthStart && s.date <= curMonthEnd)
+            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          totalBal = getCustomerBalance(party.id);
+        } else if (kind === 'supplier') {
+          prevRaw = getSupplierBalance(party.id, curMonthStart);
+          curMonthPays = state.supplierPayments
+            .filter(p => p.supplierId === party.id && p.date >= curMonthStart && p.date <= curMonthEnd)
+            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          curMonthDebits = state.purchases
+            .filter(p => p.supplierId === party.id && p.date >= curMonthStart && p.date <= curMonthEnd)
+            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          totalBal = getSupplierBalance(party.id);
+        } else {
+          prevRaw = getExpensePartyBalance(party.id, curMonthStart);
+          curMonthPays = state.expensePayments
+            .filter(p => p.partyId === party.id && p.date >= curMonthStart && p.date <= curMonthEnd)
+            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          curMonthDebits = state.expenses
+            .filter(e => e.mode === 'credit' && e.partyId === party.id && e.date >= curMonthStart && e.date <= curMonthEnd)
+            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          totalBal = getExpensePartyBalance(party.id);
+        }
+
+        prevRaw = Math.round(prevRaw * 100) / 100;
+        curMonthPays = Math.round(curMonthPays * 100) / 100;
+        curMonthDebits = Math.round(curMonthDebits * 100) / 100;
+        const amt = Math.round((prevRaw - curMonthPays) * 100) / 100;
+
+        return {
+          amt,
+          prevRaw,
+          curMonthPays,
+          curMonthDebits,
+          prevMonthEndDate,
+          curMonthStart,
+          totalBal
+        };
       }
 
       // FIFO आवंटन: ग्राहक का जमा/एडवांस पहले सबसे पुराने (ओपनिंग व पिछले बकाया) से घटता है, चालू महीने से नहीं
@@ -1342,8 +1398,13 @@ function jsonOut_(obj, cb) {
         const absentCusts = state.customers.filter(c => !doneCustIds.has(c.id));
         const absentSups = state.suppliers.filter(s => !doneSupIds.has(s.id));
 
-        // Top due customers
-        const dueCusts = state.customers.map(c => ({ c, bal: getCustomerBalance(c.id) })).filter(x => x.bal > 0).sort((a, b) => b.bal - a.bal).slice(0, 5);
+        // Top due customers (डिफ़ॉल्ट: पिछले महीने की अंतिम तारीख तक, इस महीने की जमा घटाकर, चालू महीने की बिक्री बिना जोड़े)
+        const prevMonthEndDate = shiftISO(monthStartISO(now), -1);
+        const dueCusts = state.customers
+          .map(c => ({ c, ...getPartyPrevMonthEndInfo('customer', c, now) }))
+          .filter(x => x.amt > 0.01)
+          .sort((a, b) => b.amt - a.amt)
+          .slice(0, 5);
 
         // Next Receipt No badge
         const nextCustRcpt = peekNextReceiptNo('customer', now);
@@ -1453,25 +1514,29 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Top Due Customers + Quick Link to Due Report -->
+          <!-- Top Due Customers (Prev Month End - Current Month Deposits) + Quick Link to Due Report -->
           <div class="glass-card p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-sm font-extrabold text-slate-800">⚠️ प्रमुख बकाया ग्राहक</h3>
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-800">⚠️ प्रमुख बकाया ग्राहक (पिछले माह तक)</h3>
+                <div class="text-[10.5px] font-semibold text-slate-500">${fmtDateIN(prevMonthEndDate)} तक का बकाया (इस माह जमा घटकर • चालू माह बिक्री शामिल नहीं)</div>
+              </div>
               <button type="button" onclick="app.openDuesReport()" class="px-3 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold">💰 सभी बकाया (लेना/देना) →</button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              ${dueCusts.length ? dueCusts.map(({ c, bal }) => `
+              ${dueCusts.length ? dueCusts.map(({ c, amt, prevRaw, curMonthPays }) => `
                 <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                   <div class="min-w-0">
                     <div class="text-xs font-extrabold text-slate-800 truncate">${esc(c.name)}</div>
-                    <div class="text-[11px] font-extrabold text-rose-600">बकाया: ${fmtINR(bal)}</div>
+                    <div class="text-[11px] font-extrabold text-rose-600">बकाया: ${fmtINR(amt)}</div>
+                    ${curMonthPays > 0 ? `<div class="text-[9.5px] font-bold text-emerald-700">पिछला ${fmtINR(prevRaw)} − जमा ${fmtINR(curMonthPays)}</div>` : ''}
                   </div>
                   <div class="flex gap-1 shrink-0">
                     <button type="button" onclick="app.openPaymentModal('customer','${c.id}')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10.5px] font-extrabold">₹ जमा</button>
                     <button type="button" onclick="app.openPartyBill('customer','${c.id}')" class="px-2 py-1 rounded-lg bg-amber-500 text-white text-[10.5px] font-extrabold">🧾 बिल</button>
                   </div>
                 </div>
-              `).join('') : `<div class="col-span-full text-xs text-slate-400 text-center py-4">कोई बकाया नहीं 🎉</div>`}
+              `).join('') : `<div class="col-span-full text-xs text-slate-400 text-center py-4">पिछले माह तक कोई बकाया नहीं 🎉</div>`}
             </div>
           </div>
 
@@ -2907,6 +2972,10 @@ function jsonOut_(obj, cb) {
       // ==================== TAB 7: REPORTS + DUE PAYMENTS (लेना / देना) ====================
       function getDueFilterRange() {
         const now = todayISO();
+        if (ui.dueFilter === 'prevMonthEnd') {
+          const prevEnd = shiftISO(monthStartISO(now), -1);
+          return { from: '', to: prevEnd, label: `पिछले माह तक (${fmtDateIN(prevEnd)} तक, इस माह जमा घटकर)` };
+        }
         if (ui.dueFilter === 'today') return { from: now, to: now, label: 'केवल आज का बकाया' };
         if (ui.dueFilter === 'thisMonth') return { from: monthStartISO(now), to: monthEndISO(now), label: 'केवल इस महीने का बकाया' };
         if (ui.dueFilter === 'prevMonth') {
@@ -2922,43 +2991,63 @@ function jsonOut_(obj, cb) {
 
       function computeDuesLists() {
         const mode = ui.dueFilter;
+        const now = todayISO();
         const rg = getDueFilterRange();
         const fDate = rg.from && rg.to && rg.from > rg.to ? rg.to : rg.from;
         const tDate = rg.from && rg.to && rg.from > rg.to ? rg.from : rg.to;
         const q = ui.dueSearch.trim().toLowerCase();
 
-        // ग्राहक बकाया की गणना FIFO नियम से: जमा राशि पहले ओपनिंग / पुराने बकाया से घटती है
+        // ग्राहक बकाया गणना:
+        // - prevMonthEnd (डिफ़ॉल्ट): पिछले महीने की अंतिम तारीख तक का बैलेंस − इस महीने की जमा (चालू माह बिक्री शामिल नहीं)
+        // - बाकी अवधि फ़िल्टर: FIFO नियम से (जमा राशि पहले ओपनिंग / पुराने बकाया से घटती है)
         const calcCustDueInfo = c => {
           const fifo = getCustomerFifoAllocation(c);
           const totalBal = getCustomerBalance(c.id);
+          if (mode === 'prevMonthEnd') {
+            const info = getPartyPrevMonthEndInfo('customer', c, now);
+            return {
+              amt: info.amt,
+              totalBal: info.totalBal,
+              oldRem: info.prevRaw,
+              rangeOrig: info.prevRaw,
+              rangePaid: info.curMonthPays,
+              curMonthDebits: info.curMonthDebits,
+              openingOrig: fifo.openingOrig,
+              openingPaid: fifo.openingPaid
+            };
+          }
           if (mode === 'all') {
-            return { amt: fifo.totalRem, totalBal, oldRem: 0, rangeOrig: fifo.totalRem, rangePaid: 0, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
+            return { amt: fifo.totalRem, totalBal, oldRem: 0, rangeOrig: fifo.totalRem, rangePaid: 0, curMonthDebits: 0, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
           }
           if (mode === 'opening') {
-            return { amt: fifo.openingRem, totalBal, oldRem: 0, rangeOrig: fifo.openingOrig, rangePaid: fifo.openingPaid, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
+            return { amt: fifo.openingRem, totalBal, oldRem: 0, rangeOrig: fifo.openingOrig, rangePaid: fifo.openingPaid, curMonthDebits: 0, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
           }
           const inRange = fifo.debits.filter(d => d.date >= fDate && d.date <= tDate);
           const rangeOrig = Math.round(inRange.reduce((a, d) => a + d.orig, 0) * 100) / 100;
           const rangePaid = Math.round(inRange.reduce((a, d) => a + d.paid, 0) * 100) / 100;
           const amt = Math.round(inRange.reduce((a, d) => a + d.rem, 0) * 100) / 100;
           const oldRem = Math.round(fifo.debits.filter(d => (d.sortDate || '0000-00-00') < fDate).reduce((a, d) => a + d.rem, 0) * 100) / 100;
-          return { amt, totalBal, oldRem, rangeOrig, rangePaid, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
+          return { amt, totalBal, oldRem, rangeOrig, rangePaid, curMonthDebits: 0, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
         };
-        const calcSupAmt = sp => {
-          if (mode === 'all') return getSupplierBalance(sp.id);
-          if (mode === 'opening') return getOpeningSigned(sp);
-          const openIn = (sp.openingDate && sp.openingDate >= rg.from && sp.openingDate <= rg.to) ? getOpeningSigned(sp) : 0;
-          const pu = state.purchases.filter(x => x.supplierId === sp.id && x.date >= rg.from && x.date <= rg.to).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          const pa = state.supplierPayments.filter(x => x.supplierId === sp.id && x.date >= rg.from && x.date <= rg.to).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          return Math.round((openIn + pu - pa) * 100) / 100;
+        const calcSupInfo = sp => {
+          const totalBal = getSupplierBalance(sp.id);
+          if (mode === 'prevMonthEnd') return getPartyPrevMonthEndInfo('supplier', sp, now);
+          if (mode === 'all') return { amt: totalBal, totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
+          if (mode === 'opening') return { amt: getOpeningSigned(sp), totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
+          const openIn = (sp.openingDate && sp.openingDate >= fDate && sp.openingDate <= tDate) ? getOpeningSigned(sp) : 0;
+          const pu = state.purchases.filter(x => x.supplierId === sp.id && x.date >= fDate && x.date <= tDate).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const pa = state.supplierPayments.filter(x => x.supplierId === sp.id && x.date >= fDate && x.date <= tDate).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          return { amt: Math.round((openIn + pu - pa) * 100) / 100, totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
         };
-        const calcEpAmt = ep => {
-          if (mode === 'all') return getExpensePartyBalance(ep.id);
-          if (mode === 'opening') return getOpeningSigned(ep);
-          const openIn = (ep.openingDate && ep.openingDate >= rg.from && ep.openingDate <= rg.to) ? getOpeningSigned(ep) : 0;
-          const ex = state.expenses.filter(x => x.mode === 'credit' && x.partyId === ep.id && x.date >= rg.from && x.date <= rg.to).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          const pa = state.expensePayments.filter(x => x.partyId === ep.id && x.date >= rg.from && x.date <= rg.to).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          return Math.round((openIn + ex - pa) * 100) / 100;
+        const calcEpInfo = ep => {
+          const totalBal = getExpensePartyBalance(ep.id);
+          if (mode === 'prevMonthEnd') return getPartyPrevMonthEndInfo('expense', ep, now);
+          if (mode === 'all') return { amt: totalBal, totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
+          if (mode === 'opening') return { amt: getOpeningSigned(ep), totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
+          const openIn = (ep.openingDate && ep.openingDate >= fDate && ep.openingDate <= tDate) ? getOpeningSigned(ep) : 0;
+          const ex = state.expenses.filter(x => x.mode === 'credit' && x.partyId === ep.id && x.date >= fDate && x.date <= tDate).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const pa = state.expensePayments.filter(x => x.partyId === ep.id && x.date >= fDate && x.date <= tDate).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          return { amt: Math.round((openIn + ex - pa) * 100) / 100, totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
         };
 
         const recvListRaw = state.customers
@@ -2968,8 +3057,8 @@ function jsonOut_(obj, cb) {
         const recvList = sortDueItems(recvListRaw, state.settings.dueRecvSort || 'amt_desc');
 
         const payListRaw = [
-          ...state.suppliers.map(sp => ({ kind: 'supplier', party: sp, amt: calcSupAmt(sp), totalBal: getSupplierBalance(sp.id) })),
-          ...state.expenseParties.map(ep => ({ kind: 'expense', party: ep, amt: calcEpAmt(ep), totalBal: getExpensePartyBalance(ep.id) }))
+          ...state.suppliers.map(sp => ({ kind: 'supplier', party: sp, ...calcSupInfo(sp) })),
+          ...state.expenseParties.map(ep => ({ kind: 'expense', party: ep, ...calcEpInfo(ep) }))
         ]
           .filter(x => !q || x.party.name.toLowerCase().includes(q) || (x.party.mobile || '').includes(q))
           .filter(x => x.amt > 0.01);
@@ -2982,6 +3071,7 @@ function jsonOut_(obj, cb) {
 
       function buildDueListsHtml() {
         const d = computeDuesLists();
+        const prevEndDate = shiftISO(monthStartISO(todayISO()), -1);
         const recvSort = state.settings.dueRecvSort || 'amt_desc';
         const paySort = state.settings.duePaySort || 'amt_desc';
         const recvOpts = DUE_RECV_SORT_OPTS.map(([k, l]) => `<option value="${k}" ${recvSort === k ? 'selected' : ''}>${l}</option>`).join('');
@@ -3000,7 +3090,9 @@ function jsonOut_(obj, cb) {
               <span class="text-xs font-extrabold text-emerald-800">${fmtINR(d.totRecv)}</span>
             </div>
             <div class="text-[10.5px] font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
-              ℹ️ जमा राशि पहले पुराने / ओपनिंग बकाया से घटती है — चालू महीने या आज के दूध का हिसाब बिना गड़बड़ी के सटीक रहता है।
+              ${ui.dueFilter === 'prevMonthEnd'
+                ? `ℹ️ डिफ़ॉल्ट व्यू: पिछले महीने की अंतिम तारीख (${fmtDateIN(prevEndDate)}) तक का बकाया, इस माह में प्राप्त जमा घटाकर (चालू महीने की बिक्री शामिल नहीं)।`
+                : `ℹ️ जमा राशि पहले पुराने / ओपनिंग बकाया से घटती है — चालू महीने या आज के दूध का हिसाब बिना गड़बड़ी के सटीक रहता है।`}
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200 rounded-xl px-2.5 py-1.5">
               <span class="text-[11px] font-extrabold text-emerald-900">🔃 क्रम नियंत्रण:</span>
@@ -3011,7 +3103,11 @@ function jsonOut_(obj, cb) {
               const prevId = i > 0 ? d.recvList[i - 1].party.id : '';
               const nextId = i < d.recvList.length - 1 ? d.recvList[i + 1].party.id : '';
               const infoParts = [esc(x.party.mobile || '-')];
-              if (ui.dueFilter === 'opening') {
+              if (ui.dueFilter === 'prevMonthEnd') {
+                if (x.rangePaid > 0) infoParts.push(`पिछला ${fmtINR(x.rangeOrig)} − जमा ${fmtINR(x.rangePaid)}`);
+                else infoParts.push(`पिछले माह तक शेष`);
+                if (x.curMonthDebits > 0) infoParts.push(`चालू माह बिक्री ${fmtINR(x.curMonthDebits)} अलग`);
+              } else if (ui.dueFilter === 'opening') {
                 if (x.party.openingDate) infoParts.push(`ओपनिंग: ${fmtDateIN(x.party.openingDate)}`);
                 if (x.openingPaid > 0) infoParts.push(`मूल ${fmtINR(x.openingOrig)} − ${fmtINR(x.openingPaid)} जमा`);
               } else if (ui.dueFilter !== 'all') {
@@ -3054,12 +3150,22 @@ function jsonOut_(obj, cb) {
               let prevId = '', nextId = '';
               for (let j = i - 1; j >= 0; j--) { if (d.payList[j].kind === x.kind) { prevId = d.payList[j].party.id; break; } }
               for (let j = i + 1; j < d.payList.length; j++) { if (d.payList[j].kind === x.kind) { nextId = d.payList[j].party.id; break; } }
+              const payInfoParts = [esc(x.party.mobile || '-')];
+              if (ui.dueFilter === 'prevMonthEnd') {
+                if (x.curMonthPays > 0) payInfoParts.push(`पिछला ${fmtINR(x.prevRaw)} − भुगतान ${fmtINR(x.curMonthPays)}`);
+                else payInfoParts.push(`पिछले माह तक देय`);
+                if (x.curMonthDebits > 0) payInfoParts.push(`चालू माह ${fmtINR(x.curMonthDebits)} अलग`);
+              } else if (ui.dueFilter === 'opening' && x.party.openingDate) {
+                payInfoParts.push(`ओपनिंग: ${fmtDateIN(x.party.openingDate)}`);
+              } else if (ui.dueFilter !== 'all') {
+                payInfoParts.push(`कुल शेष: ${fmtINR(x.totalBal)}`);
+              }
               return `
               <div class="p-2.5 rounded-xl bg-rose-50/50 border border-rose-200 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="min-w-0">
                     <div class="text-xs font-extrabold text-slate-900">${x.kind==='supplier' ? '👨‍🌾' : '🏪'} ${esc(x.party.name)} <span class="px-1.5 py-0.5 rounded bg-white border text-[9.5px] font-bold text-slate-600">${x.kind==='supplier' ? 'सप्लायर' : 'उधार खर्च'}</span></div>
-                    <div class="text-[10.5px] text-slate-600">${esc(x.party.mobile || '-')} ${ui.dueFilter==='opening' && x.party.openingDate ? '• ओपनिंग: ' + fmtDateIN(x.party.openingDate) : (ui.dueFilter!=='all' ? `• कुल शेष: ${fmtINR(x.totalBal)}` : '')}</div>
+                    <div class="text-[10.5px] text-slate-600">${payInfoParts.join(' • ')}</div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     <span class="text-xs font-extrabold text-rose-700 mr-1">${fmtINR(x.amt)}</span>
@@ -3084,13 +3190,14 @@ function jsonOut_(obj, cb) {
 
         if (ui.repSubTab === 'dues') {
           const filters = [
+            ['prevMonthEnd', '⏪ पिछले माह तक'],
             ['all', '📅 आज तक कुल'], ['opening', '🧾 ओपनिंग बैलेंस'], ['thisMonth', '📆 इस महीने'],
             ['prevMonth', '⏮️ पिछले महीने'], ['today', '☀️ आज का'], ['custom', '🗓️ कस्टम']
           ];
           document.getElementById('tab-reports').innerHTML = `
             ${subBtns}
             <div class="glass-card p-3 space-y-2.5">
-              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
+              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
                 ${filters.map(([k, l]) => `<button type="button" onclick="app.setDueFilter('${k}')" class="h-9 px-2 rounded-lg text-[11px] font-extrabold ${ui.dueFilter===k ? 'bg-slate-900 text-white shadow' : 'bg-slate-100 text-slate-700'}">${l}</button>`).join('')}
               </div>
               ${ui.dueFilter === 'custom' ? `
@@ -3504,7 +3611,7 @@ function jsonOut_(obj, cb) {
         setAbsentFilter: f => { ui.absentFilter = f; renderDashboard(); },
         quickGoSale: name => { ui.saleDate = todayISO(); ui.saleView = 'credit'; ui.saleSearch = name; switchTab('sales'); },
         quickGoPurchase: supId => { ui.purDate = todayISO(); ui.purMode = 'supplier'; ui.purSupId = supId; switchTab('purchase'); },
-        openDuesReport: () => { ui.repSubTab = 'dues'; switchTab('reports'); },
+        openDuesReport: () => { ui.repSubTab = 'dues'; ui.dueFilter = 'prevMonthEnd'; switchTab('reports'); },
 
         // Ledger & Account Custom Sorting
         setLedgerEntrySort: mode => {
@@ -4108,22 +4215,50 @@ function jsonOut_(obj, cb) {
         },
         exportDueCsv: () => {
           const d = computeDuesLists();
-          const rows = [['Section', 'Name', 'Mobile', 'OpeningDate', 'Amount', 'OldRemaining', 'TotalBalance']];
-          d.recvList.forEach(x => rows.push(['Receivable(Customer)', x.party.name, x.party.mobile || '', x.party.openingDate || '', x.amt, x.oldRem || 0, x.totalBal]));
-          d.payList.forEach(x => rows.push([x.kind === 'supplier' ? 'Payable(Supplier)' : 'Payable(ExpenseParty)', x.party.name, x.party.mobile || '', x.party.openingDate || '', x.amt, '', x.totalBal]));
+          const rows = [['Section', 'Name', 'Mobile', 'OpeningDate', 'PrevOrOldRemaining', 'PaidInCurrentMonth', 'DueAmount', 'TotalBalance']];
+          d.recvList.forEach(x => rows.push([
+            'Receivable(Customer)', x.party.name, x.party.mobile || '', x.party.openingDate || '',
+            ui.dueFilter === 'prevMonthEnd' ? (x.rangeOrig || 0) : (x.oldRem || 0),
+            ui.dueFilter === 'prevMonthEnd' ? (x.rangePaid || 0) : 0,
+            x.amt, x.totalBal
+          ]));
+          d.payList.forEach(x => rows.push([
+            x.kind === 'supplier' ? 'Payable(Supplier)' : 'Payable(ExpenseParty)', x.party.name, x.party.mobile || '', x.party.openingDate || '',
+            ui.dueFilter === 'prevMonthEnd' ? (x.prevRaw || 0) : '',
+            ui.dueFilter === 'prevMonthEnd' ? (x.curMonthPays || 0) : '',
+            x.amt, x.totalBal
+          ]));
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `dues_${ui.dueFilter}_${todayISO()}.csv`);
         },
         printDueReport: () => {
           const d = computeDuesLists();
-          const showExtraCols = ui.dueFilter !== 'all' && ui.dueFilter !== 'opening';
+          const isPrevEnd = ui.dueFilter === 'prevMonthEnd';
+          const showExtraCols = ui.dueFilter !== 'all' && ui.dueFilter !== 'opening' && !isPrevEnd;
+          const noteText = isPrevEnd
+            ? 'नोट: पिछले महीने की अंतिम तारीख तक का बकाया दिखाया गया है, इस महीने प्राप्त जमा/भुगतान घटाकर (चालू माह बिक्री/खरीद शामिल नहीं)।'
+            : 'नोट: ग्राहक की जमा राशि पहले पुराने/ओपनिंग बकाया से घटाई गई है (FIFO)।';
+          const recvHead = isPrevEnd
+            ? '<tr><th>नाम</th><th>मोबाइल</th><th>पिछला बकाया</th><th>इस माह जमा</th><th>बकाया (पिछले माह तक)</th><th>कुल शेष</th></tr>'
+            : `<tr><th>नाम</th><th>मोबाइल</th><th>${showExtraCols ? 'पुराना शेष' : 'ओपनिंग तारीख'}</th><th>${showExtraCols ? 'अवधि बकाया' : 'राशि'}</th>${showExtraCols ? '<th>कुल शेष</th>' : ''}</tr>`;
+          const recvBody = d.recvList.length ? d.recvList.map(x => isPrevEnd
+            ? `<tr><td>${esc(x.party.name)}</td><td>${esc(x.party.mobile || '-')}</td><td>${fmtINR(x.rangeOrig)}</td><td>${fmtINR(x.rangePaid)}</td><td><b>${fmtINR(x.amt)}</b></td><td>${fmtINR(x.totalBal)}</td></tr>`
+            : `<tr><td>${esc(x.party.name)}</td><td>${esc(x.party.mobile || '-')}</td><td>${showExtraCols ? fmtINR(x.oldRem) : (x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-')}</td><td>${fmtINR(x.amt)}</td>${showExtraCols ? `<td>${fmtINR(x.totalBal)}</td>` : ''}</tr>`
+          ).join('') : `<tr><td colspan="${isPrevEnd ? 6 : (showExtraCols ? 5 : 4)}">कोई नहीं</td></tr>`;
+          const payHead = isPrevEnd
+            ? '<tr><th>प्रकार</th><th>नाम</th><th>पिछला देय</th><th>इस माह भुगतान</th><th>देय (पिछले माह तक)</th><th>कुल शेष</th></tr>'
+            : '<tr><th>प्रकार</th><th>नाम</th><th>ओपनिंग तारीख</th><th>राशि</th></tr>';
+          const payBody = d.payList.length ? d.payList.map(x => isPrevEnd
+            ? `<tr><td>${x.kind==='supplier'?'सप्लायर':'उधार खर्च'}</td><td>${esc(x.party.name)}</td><td>${fmtINR(x.prevRaw)}</td><td>${fmtINR(x.curMonthPays)}</td><td><b>${fmtINR(x.amt)}</b></td><td>${fmtINR(x.totalBal)}</td></tr>`
+            : `<tr><td>${x.kind==='supplier'?'सप्लायर':'उधार खर्च'}</td><td>${esc(x.party.name)}</td><td>${x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-'}</td><td>${fmtINR(x.amt)}</td></tr>`
+          ).join('') : `<tr><td colspan="${isPrevEnd ? 6 : 4}">कोई नहीं</td></tr>`;
           const html = `<div class="html-bill-sheet">
             <h2 style="font-size:18px;font-weight:800;text-align:center;">${esc(state.settings.dairyName || DEFAULT_NAME)}</h2>
             <p style="text-align:center;font-size:12px;margin-bottom:4px;">बकाया भुगतान रिपोर्ट (${esc(d.label)}) — ${fmtDateIN(todayISO())}</p>
-            <p style="text-align:center;font-size:10.5px;color:#065f46;font-weight:700;margin-bottom:8px;">नोट: ग्राहक की जमा राशि पहले पुराने/ओपनिंग बकाया से घटाई गई है (FIFO)।</p>
+            <p style="text-align:center;font-size:10.5px;color:#065f46;font-weight:700;margin-bottom:8px;">${noteText}</p>
             <h3 style="font-size:13px;font-weight:800;margin-top:8px;">📥 ग्राहकों से लेना बाकी है (${fmtINR(d.totRecv)})</h3>
-            <table class="bill-grid-table"><thead><tr><th>नाम</th><th>मोबाइल</th><th>${showExtraCols ? 'पुराना शेष' : 'ओपनिंग तारीख'}</th><th>${showExtraCols ? 'अवधि बकाया' : 'राशि'}</th>${showExtraCols ? '<th>कुल शेष</th>' : ''}</tr></thead>
-            <tbody>${d.recvList.map(x => `<tr><td>${esc(x.party.name)}</td><td>${esc(x.party.mobile || '-')}</td><td>${showExtraCols ? fmtINR(x.oldRem) : (x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-')}</td><td>${fmtINR(x.amt)}</td>${showExtraCols ? `<td>${fmtINR(x.totalBal)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${showExtraCols ? 5 : 4}">कोई नहीं</td></tr>`}</tbody></table>
-            <tbody>${d.payList.map(x => `<tr><td>${x.kind==='supplier'?'सप्लायर':'उधार खर्च'}</td><td>${esc(x.party.name)}</td><td>${x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-'}</td><td>${fmtINR(x.amt)}</td></tr>`).join('') || '<tr><td colspan="4">कोई नहीं</td></tr>'}</tbody></table>
+            <table class="bill-grid-table"><thead>${recvHead}</thead><tbody>${recvBody}</tbody></table>
+            <h3 style="font-size:13px;font-weight:800;margin-top:12px;">📤 जिनको भुगतान करना है (${fmtINR(d.totPay)})</h3>
+            <table class="bill-grid-table"><thead>${payHead}</thead><tbody>${payBody}</tbody></table>
           </div>`;
           document.getElementById('printArea').innerHTML = html; window.print();
         },
