@@ -1,5 +1,5 @@
 // वीर तेजाजी - गोदारा डेयरी फार्म (Offline & Install Support)
-const CACHE_NAME = 'godara-dairy-v2';
+const CACHE_NAME = 'godara-dairy-v3';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (event) => {
