@@ -270,6 +270,10 @@
               <option value="advance">एडवांस (जमा)</option>
             </select>
           </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">📅 ओपनिंग बैलेंस तारीख (वैकल्पिक — कब का हिसाब है)</label>
+            <input type="date" id="cfOpenDate" class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
+          </div>
         </div>
         <button type="submit" class="w-full h-12 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow">✓ ग्राहक सेव करें</button>
       </form>
@@ -318,6 +322,10 @@
               <option value="advance">एडवांस (दिया हुआ)</option>
             </select>
           </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">📅 ओपनिंग बैलेंस तारीख (वैकल्पिक — कब का हिसाब है)</label>
+            <input type="date" id="sfOpenDate" class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
+          </div>
         </div>
         <button type="submit" class="w-full h-12 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-extrabold text-sm shadow">✓ सप्लायर सेव करें</button>
       </form>
@@ -356,6 +364,10 @@
               <option value="advance">एडवांस (दिया हुआ)</option>
             </select>
           </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">📅 ओपनिंग बैलेंस तारीख (वैकल्पिक — कब का हिसाब है)</label>
+            <input type="date" id="epfOpenDate" class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
+          </div>
         </div>
         <button type="submit" class="w-full h-12 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm shadow">✓ पार्टी सेव करें</button>
       </form>
@@ -373,6 +385,20 @@
         <input type="hidden" id="pfKind" />
         <input type="hidden" id="pfPartyId" />
         <div id="pfPartyInfo" class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-xs font-extrabold text-emerald-900"></div>
+        <!-- Customer-only Current Month Due Toggle in Payment Modal -->
+        <div id="pfCurMonthWrap" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[11px] font-extrabold text-amber-950">🧾 रसीद में चालू महीने का बकाया जोड़ें</div>
+              <div id="pfCurMonthLabel" class="text-[10.5px] font-semibold text-amber-800"></div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="pfIncludeCurMonth" onchange="app.setPayIncludeCurMonth(this.checked)" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div id="pfQuickFillBtns" class="flex flex-wrap gap-1.5"></div>
+        </div>
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">तारीख</label>
@@ -408,6 +434,14 @@
       <div class="flex items-center justify-between pb-2 border-b border-slate-100">
         <h3 id="receiptModalTitle" class="text-base font-extrabold text-slate-900">🧾 भुगतान रसीद</h3>
         <button type="button" onclick="app.closeModal('receiptModal')" class="w-8 h-8 rounded-lg bg-slate-100 font-extrabold text-slate-600">✕</button>
+      </div>
+      <!-- Live Toggle Inside Receipt Modal (Customer Only) -->
+      <div id="receiptCurMonthToggleBox" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-2.5 space-y-1.5">
+        <div id="receiptCurMonthMeta" class="text-[11px] font-extrabold text-amber-950 text-center"></div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" id="btnRecIncCurOn" onclick="app.setReceiptIncludeCurMonth(true)" class="h-9 rounded-lg text-[11px] font-extrabold transition">✅ चालू माह जोड़कर</button>
+          <button type="button" id="btnRecIncCurOff" onclick="app.setReceiptIncludeCurMonth(false)" class="h-9 rounded-lg text-[11px] font-extrabold transition">🚫 चालू माह न जोड़ें</button>
+        </div>
       </div>
       <div id="receiptCardBox"></div>
       <div class="grid grid-cols-2 gap-2">
@@ -570,6 +604,13 @@ function jsonOut_(obj, cb) {
         const p = String(iso).split('-');
         return p.length === 3 ? `${p[2]}/${p[1]}/${p[0].slice(-2)}` : iso;
       }
+      const HI_MONTHS = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
+      function getMonthLabelHI(iso) {
+        const p = String(iso || todayISO()).split('-');
+        const y = p[0] || '';
+        const mIdx = (parseInt(p[1], 10) || 1) - 1;
+        return `${HI_MONTHS[mIdx] || ''} ${y}`.trim();
+      }
       function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
       function fmtINR(v) {
         const n = Number(v) || 0;
@@ -612,7 +653,8 @@ function jsonOut_(obj, cb) {
             voiceName: '',
             voiceStyle: 'normal',
             shiftEnabled: true,
-            shiftBgTheme: true
+            shiftBgTheme: true,
+            receiptIncludeCurMonth: true
           },
           customers: [],
           sales: [],
@@ -867,7 +909,8 @@ function jsonOut_(obj, cb) {
       function getCustomerBalance(custId, beforeDate = null) {
         const c = state.customers.find(x => x.id === custId);
         if (!c) return 0;
-        const open = (Number(c.openingAmt) || 0) * (c.openingType === 'advance' ? -1 : 1);
+        const includeOpen = !beforeDate || !c.openingDate || c.openingDate < beforeDate;
+        const open = includeOpen ? ((Number(c.openingAmt) || 0) * (c.openingType === 'advance' ? -1 : 1)) : 0;
         const sTot = state.sales
           .filter(s => !s.isCash && s.customerId === custId && (!beforeDate || s.date < beforeDate))
           .reduce((a, b) => a + (Number(b.amount) || 0), 0);
@@ -877,10 +920,61 @@ function jsonOut_(obj, cb) {
         return round2(open + sTot - pTot);
       }
 
+      // Compute customer's full balance vs balance excluding current month's milk sales
+      function getCustomerCurMonthBreakdown(custId) {
+        const now = todayISO();
+        const mStart = monthStartISO(now);
+        const mEnd = monthEndISO(now);
+        const monthLabel = getMonthLabelHI(now);
+        const curMonthSales = round2(
+          state.sales
+            .filter(s => !s.isCash && s.customerId === custId && s.date >= mStart && s.date <= mEnd)
+            .reduce((a, b) => a + (Number(b.amount) || 0), 0)
+        );
+        const fullBal = getCustomerBalance(custId);
+        const balWithoutCurMonth = round2(fullBal - curMonthSales);
+        return { monthLabel, curMonthSales, fullBal, balWithoutCurMonth };
+      }
+
+      function updatePayModalCustSummary(partyId, autoFillAmt = false) {
+        const bd = getCustomerCurMonthBreakdown(partyId);
+        const inc = state.settings.receiptIncludeCurMonth !== false;
+        const c = state.customers.find(x => x.id === partyId);
+        const name = c ? c.name : '';
+        const activeBal = inc ? bd.fullBal : bd.balWithoutCurMonth;
+        const balTxt = v => `${fmtINR(Math.abs(v))} ${v > 0 ? 'बकाया' : (v < 0 ? 'एडवांस' : 'चुकता')}`;
+
+        const infoEl = document.getElementById('pfPartyInfo');
+        if (infoEl) {
+          infoEl.innerHTML = `
+            <div>${esc(name)} • रसीद शेष (${inc ? 'चालू माह सहित' : 'पिछला हिसाब'}): <span class="${activeBal > 0 ? 'text-rose-700' : 'text-emerald-800'}">${balTxt(activeBal)}</span></div>
+            <div class="text-[10.5px] font-bold text-slate-600 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+              <span>पिछला शेष: <b>${balTxt(bd.balWithoutCurMonth)}</b></span>
+              <span>चालू माह बिक्री: <b>${fmtINR(bd.curMonthSales)}</b></span>
+              <span>कुल: <b>${balTxt(bd.fullBal)}</b></span>
+            </div>
+          `;
+        }
+        const mLblEl = document.getElementById('pfCurMonthLabel');
+        if (mLblEl) mLblEl.textContent = `${bd.monthLabel} की दूध बिक्री: ${fmtINR(bd.curMonthSales)}`;
+        const amtBtns = document.getElementById('pfQuickFillBtns');
+        if (amtBtns) {
+          amtBtns.innerHTML = `
+            ${bd.balWithoutCurMonth > 0 ? `<button type="button" onclick="app.fillPayAmount(${bd.balWithoutCurMonth})" class="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 text-[10.5px] font-extrabold">पिछला भरें: ${fmtINR(bd.balWithoutCurMonth)}</button>` : ''}
+            ${bd.fullBal > 0 && bd.fullBal !== bd.balWithoutCurMonth ? `<button type="button" onclick="app.fillPayAmount(${bd.fullBal})" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900 text-[10.5px] font-extrabold">कुल भरें: ${fmtINR(bd.fullBal)}</button>` : ''}
+          `;
+        }
+        if (autoFillAmt) {
+          const amtEl = document.getElementById('pfAmount');
+          if (amtEl) amtEl.value = activeBal > 0 ? activeBal : '';
+        }
+      }
+
       function getSupplierBalance(supId, beforeDate = null) {
         const sp = state.suppliers.find(x => x.id === supId);
         if (!sp) return 0;
-        const open = (Number(sp.openingAmt) || 0) * (sp.openingType === 'advance' ? -1 : 1);
+        const includeOpen = !beforeDate || !sp.openingDate || sp.openingDate < beforeDate;
+        const open = includeOpen ? ((Number(sp.openingAmt) || 0) * (sp.openingType === 'advance' ? -1 : 1)) : 0;
         const purTot = state.purchases
           .filter(p => !p.isCash && p.supplierId === supId && (!beforeDate || p.date < beforeDate))
           .reduce((a, b) => a + (Number(b.amount) || 0), 0);
@@ -888,6 +982,45 @@ function jsonOut_(obj, cb) {
           .filter(p => p.supplierId === supId && (!beforeDate || p.date < beforeDate))
           .reduce((a, b) => a + (Number(b.amount) || 0), 0);
         return round2(open + purTot - payTot);
+      }
+
+      function getExpensePartyBalance(partyId, beforeDate = null) {
+        const ep = state.expenseParties.find(x => x.id === partyId);
+        if (!ep) return 0;
+        const includeOpen = !beforeDate || !ep.openingDate || ep.openingDate < beforeDate;
+        const open = includeOpen ? ((Number(ep.openingAmt) || 0) * (ep.openingType === 'advance' ? -1 : 1)) : 0;
+        const eTot = state.expenses
+          .filter(e => e.payType === 'credit' && e.partyId === partyId && (!beforeDate || e.date < beforeDate))
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const pTot = state.expensePayments
+          .filter(p => p.partyId === partyId && (!beforeDate || p.date < beforeDate))
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        return round2(open + eTot - pTot);
+      }
+
+      function getPartyPeriodBalance(kind, id, mode, fromD, toD) {
+        const obj = kind === 'customer' ? state.customers.find(x => x.id === id)
+          : (kind === 'supplier' ? state.suppliers.find(x => x.id === id) : state.expenseParties.find(x => x.id === id));
+        const openSigned = obj ? round2((Number(obj.openingAmt) || 0) * (obj.openingType === 'advance' ? -1 : 1)) : 0;
+        if (mode === 'opening') return openSigned;
+        if (mode === 'all') {
+          return kind === 'customer' ? getCustomerBalance(id)
+            : (kind === 'supplier' ? getSupplierBalance(id) : getExpensePartyBalance(id));
+        }
+        const openInRange = (obj && obj.openingDate && obj.openingDate >= fromD && obj.openingDate <= toD) ? openSigned : 0;
+        if (kind === 'customer') {
+          const s = state.sales.filter(x => !x.isCash && x.customerId === id && x.date >= fromD && x.date <= toD).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const p = state.payments.filter(x => x.customerId === id && x.date >= fromD && x.date <= toD).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          return round2(openInRange + s - p);
+        }
+        if (kind === 'supplier') {
+          const s = state.purchases.filter(x => !x.isCash && x.supplierId === id && x.date >= fromD && x.date <= toD).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const p = state.supplierPayments.filter(x => x.supplierId === id && x.date >= fromD && x.date <= toD).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          return round2(openInRange + s - p);
+        }
+        const s = state.expenses.filter(x => x.payType === 'credit' && x.partyId === id && x.date >= fromD && x.date <= toD).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const p = state.expensePayments.filter(x => x.partyId === id && x.date >= fromD && x.date <= toD).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        return round2(openInRange + s - p);
       }
 
       function getExpensePartyBalance(partyId, beforeDate = null) {
@@ -1496,8 +1629,8 @@ function jsonOut_(obj, cb) {
                 <button type="button" onclick="app.setSaleView('none')" class="px-2 py-1 rounded-lg bg-white text-xs font-extrabold text-slate-600 border border-slate-200">✕</button>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="text" value="${esc(ui.cashSaleName)}" oninput="app.setCashSaleField('name',this.value)" placeholder="ग्राहक का नाम (वैकल्पिक)" class="h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold" />
-                <select onchange="app.setCashSaleField('mode',this.value)" class="h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold">
+                <input type="text" id="cashSaleNameIn" value="${esc(ui.cashSaleName)}" oninput="app.setCashSaleField('name',this.value)" placeholder="ग्राहक का नाम (वैकल्पिक)" class="h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold" />
+                <select id="cashSaleModeIn" onchange="app.setCashSaleField('mode',this.value)" class="h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold">
                   <option value="Cash" ${ui.cashSaleMode==='Cash'?'selected':''}>💵 नकद (Cash)</option>
                   <option value="UPI" ${ui.cashSaleMode==='UPI'?'selected':''}>📱 UPI / PhonePe</option>
                 </select>
@@ -1507,7 +1640,7 @@ function jsonOut_(obj, cb) {
                   <div class="text-[10.5px] font-extrabold text-amber-900 mb-1">🐄 गाय (₹${cRateDef}/L)</div>
                   <div class="flex items-center gap-1">
                     <button type="button" onclick="app.stepCashSaleQty('cow',-0.5)" class="w-9 h-9 rounded-lg bg-slate-100 font-extrabold">−</button>
-                    <input type="number" step="0.25" min="0" value="${ui.cashSaleCow}" onchange="app.setCashSaleQty('cow',this.value)" class="w-full h-9 text-center rounded-lg border border-amber-300 text-sm font-extrabold" />
+                    <input type="number" id="cashSaleCowIn" step="0.25" min="0" value="${ui.cashSaleCow}" oninput="app.updateCashSaleLive('cow',this.value)" class="w-full h-9 text-center rounded-lg border border-amber-300 text-sm font-extrabold" />
                     <button type="button" onclick="app.stepCashSaleQty('cow',0.5)" class="w-9 h-9 rounded-lg bg-amber-500 text-white font-extrabold">+</button>
                   </div>
                 </div>
@@ -1515,12 +1648,12 @@ function jsonOut_(obj, cb) {
                   <div class="text-[10.5px] font-extrabold text-indigo-900 mb-1">🐃 भैंस (₹${bRateDef}/L)</div>
                   <div class="flex items-center gap-1">
                     <button type="button" onclick="app.stepCashSaleQty('buf',-0.5)" class="w-9 h-9 rounded-lg bg-slate-100 font-extrabold">−</button>
-                    <input type="number" step="0.25" min="0" value="${ui.cashSaleBuf}" onchange="app.setCashSaleQty('buf',this.value)" class="w-full h-9 text-center rounded-lg border border-indigo-300 text-sm font-extrabold" />
+                    <input type="number" id="cashSaleBufIn" step="0.25" min="0" value="${ui.cashSaleBuf}" oninput="app.updateCashSaleLive('buf',this.value)" class="w-full h-9 text-center rounded-lg border border-indigo-300 text-sm font-extrabold" />
                     <button type="button" onclick="app.stepCashSaleQty('buf',0.5)" class="w-9 h-9 rounded-lg bg-indigo-600 text-white font-extrabold">+</button>
                   </div>
                 </div>
               </div>
-              <button type="button" onclick="app.saveCashSale()" class="w-full h-11 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-sm shadow">✓ नकद बिक्री सेव करें (${fmtINR(cashEst)})</button>
+              <button type="button" id="cashSaleSaveBtn" onclick="app.saveCashSale()" class="w-full h-11 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-sm shadow">✓ नकद बिक्री सेव करें (${fmtINR(cashEst)})</button>
             </div>
           `;
         } else if (ui.saleView === 'cash_ledger') {
@@ -1590,8 +1723,8 @@ function jsonOut_(obj, cb) {
             </div>
 
             <div class="grid grid-cols-2 gap-2">
-              <button type="button" onclick="app.setSaleView(ui.saleView==='cash_entry'?'none':'cash_entry')" class="h-10 rounded-xl text-xs font-extrabold shadow ${ui.saleView==='cash_entry' ? 'bg-amber-600 text-white' : 'bg-white text-amber-900 border border-amber-300'}">💵 + नकद दूध बिक्री</button>
-              <button type="button" onclick="app.setSaleView(ui.saleView==='cash_ledger'?'none':'cash_ledger')" class="h-10 rounded-xl text-xs font-extrabold shadow ${ui.saleView==='cash_ledger' ? 'bg-emerald-700 text-white' : 'bg-white text-emerald-900 border border-emerald-300'}">📒 नकद बिक्री खाता</button>
+              <button type="button" onclick="app.toggleSaleView('cash_entry')" class="h-10 rounded-xl text-xs font-extrabold shadow ${ui.saleView==='cash_entry' ? 'bg-amber-600 text-white' : 'bg-white text-amber-900 border border-amber-300'}">💵 + नकद दूध बिक्री</button>
+              <button type="button" onclick="app.toggleSaleView('cash_ledger')" class="h-10 rounded-xl text-xs font-extrabold shadow ${ui.saleView==='cash_ledger' ? 'bg-emerald-700 text-white' : 'bg-white text-emerald-900 border border-emerald-300'}">📒 नकद बिक्री खाता</button>
             </div>
             ${cashPanel}
 
@@ -1626,6 +1759,7 @@ function jsonOut_(obj, cb) {
                 <div class="min-w-0">
                   <div class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)}</div>
                   <div class="text-[11px] text-slate-500 font-semibold">${esc(c.mobile || '-')} ${c.address ? '• ' + esc(c.address) : ''} • गाय ₹${c.cowRate} • भैंस ₹${c.bufRate}</div>
+                  ${Number(c.openingAmt) > 0 && c.openingDate ? `<div class="text-[10px] text-slate-500 font-semibold mt-0.5">📅 ओपनिंग: ${fmtINR(c.openingAmt)} (${c.openingType === 'advance' ? 'एडवांस' : 'बकाया'}) • ${fmtDateIN(c.openingDate)}</div>` : ''}
                   ${(regM > 0 || regE > 0) ? `
                     <div class="flex flex-wrap gap-1 mt-1">
                       ${shiftOn
@@ -1657,20 +1791,26 @@ function jsonOut_(obj, cb) {
         if (ui.custLedgerId) {
           const c = state.customers.find(x => x.id === ui.custLedgerId);
           if (!c) { ui.custLedgerId = ''; return renderCustomersTab(); }
-          const open = (Number(c.openingAmt) || 0) * (c.openingType === 'advance' ? -1 : 1);
+          const open = round2((Number(c.openingAmt) || 0) * (c.openingType === 'advance' ? -1 : 1));
+          const hasOpenDate = Boolean(open !== 0 && c.openingDate);
           const rows = [
+            ...(hasOpenDate ? [{
+              date: c.openingDate, order: 0,
+              desc: `ओपनिंग बैलेंस (${open > 0 ? 'बकाया' : 'एडवांस'})`,
+              debit: open > 0 ? open : 0, credit: open < 0 ? Math.abs(open) : 0, id: '', kind: 'opening'
+            }] : []),
             ...state.sales.filter(s => !s.isCash && s.customerId === c.id).map(s => ({
-              date: s.date,
+              date: s.date, order: 1,
               desc: `दूध (${shiftLabelTxt(s.shift)}): गाय ${fmtQty(s.cowQty)}L, भैंस ${fmtQty(s.bufQty)}L`,
               debit: Number(s.amount) || 0, credit: 0, id: s.id, kind: 'sale'
             })),
             ...state.payments.filter(p => p.customerId === c.id).map(p => ({
-              date: p.date,
+              date: p.date, order: 2,
               desc: `जमा भुगतान (${p.mode || 'Cash'})${p.note ? ' • ' + p.note : ''}`,
               debit: 0, credit: Number(p.amount) || 0, id: p.id, kind: 'pay'
             }))
-          ].sort((a, b) => a.date.localeCompare(b.date));
-          let run = open;
+          ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+          let run = hasOpenDate ? 0 : open;
           rows.forEach(r => { run = round2(run + r.debit - r.credit); r.bal = run; });
 
           document.getElementById('tab-customers').innerHTML = `
@@ -1697,16 +1837,16 @@ function jsonOut_(obj, cb) {
                 <table class="w-full text-xs border-collapse">
                   <thead><tr class="bg-slate-800 text-white"><th class="p-2 text-left">तारीख</th><th class="p-2 text-left">विवरण</th><th class="p-2 text-right">बिक्री (+)</th><th class="p-2 text-right">जमा (−)</th><th class="p-2 text-right">शेष</th><th class="p-2"></th></tr></thead>
                   <tbody>
-                    ${open !== 0 ? `<tr class="bg-amber-50 font-bold border-b"><td class="p-2">-</td><td class="p-2">ओपनिंग बैलेंस</td><td class="p-2 text-right">${open > 0 ? fmtINR(open) : '-'}</td><td class="p-2 text-right">${open < 0 ? fmtINR(Math.abs(open)) : '-'}</td><td class="p-2 text-right">${fmtINR(open)}</td><td></td></tr>` : ''}
+                    ${!hasOpenDate && open !== 0 ? `<tr class="bg-amber-50 font-bold border-b"><td class="p-2">-</td><td class="p-2">ओपनिंग बैलेंस</td><td class="p-2 text-right">${open > 0 ? fmtINR(open) : '-'}</td><td class="p-2 text-right">${open < 0 ? fmtINR(Math.abs(open)) : '-'}</td><td class="p-2 text-right">${fmtINR(open)}</td><td></td></tr>` : ''}
                     ${rows.slice().reverse().map(r => `
-                      <tr class="border-b border-slate-100 ${r.kind === 'pay' ? 'bg-emerald-50/60' : ''}">
+                      <tr class="border-b border-slate-100 ${r.kind === 'pay' ? 'bg-emerald-50/60' : (r.kind === 'opening' ? 'bg-amber-50 font-bold' : '')}">
                         <td class="p-2 font-bold whitespace-nowrap">${fmtDateIN(r.date)}</td>
                         <td class="p-2">${esc(r.desc)}</td>
                         <td class="p-2 text-right font-bold">${r.debit ? fmtINR(r.debit) : '-'}</td>
                         <td class="p-2 text-right font-bold text-emerald-700">${r.credit ? fmtINR(r.credit) : '-'}</td>
                         <td class="p-2 text-right font-extrabold ${r.bal > 0 ? 'text-rose-600' : 'text-emerald-700'}">${fmtINR(r.bal)}</td>
                         <td class="p-2 text-center whitespace-nowrap">
-                          ${r.kind === 'pay' ? `<button type="button" onclick="app.openReceiptModal('customer','${r.id}')" class="mr-1 text-emerald-700" title="रसीद भेजें">🧾</button><button type="button" onclick="app.deletePayment('customer','${r.id}')" class="text-rose-500">🗑️</button>` : `<button type="button" onclick="app.deleteSale('${r.id}')" class="text-rose-500">🗑️</button>`}
+                          ${r.kind === 'opening' ? '' : (r.kind === 'pay' ? `<button type="button" onclick="app.openReceiptModal('customer','${r.id}')" class="mr-1 text-emerald-700" title="रसीद भेजें">🧾</button><button type="button" onclick="app.deletePayment('customer','${r.id}')" class="text-rose-500">🗑️</button>` : `<button type="button" onclick="app.deleteSale('${r.id}')" class="text-rose-500">🗑️</button>`)}
                         </td>
                       </tr>
                     `).join('')}
@@ -1744,7 +1884,10 @@ function jsonOut_(obj, cb) {
         const party = isSup ? state.suppliers.find(x => x.id === partyId) : state.customers.find(x => x.id === partyId);
         if (!party) return null;
 
-        const prevBal = isSup ? getSupplierBalance(partyId, fromD) : getCustomerBalance(partyId, fromD);
+        const openSigned = round2((Number(party.openingAmt) || 0) * (party.openingType === 'advance' ? -1 : 1));
+        const openDate = party.openingDate || '';
+        const prevBalBefore = isSup ? getSupplierBalance(partyId, fromD) : getCustomerBalance(partyId, fromD);
+        const openInPeriod = (openSigned !== 0 && openDate && openDate >= fromD && openDate <= toD) ? openSigned : 0;
         const periodEntries = (isSup ? state.purchases : state.sales)
           .filter(x => !x.isCash && (isSup ? x.supplierId : x.customerId) === partyId && x.date >= fromD && x.date <= toD);
         const periodPays = (isSup ? state.supplierPayments : state.payments)
@@ -1765,16 +1908,24 @@ function jsonOut_(obj, cb) {
         });
 
         const totalPaid = round2(periodPays.reduce((a, b) => a + (Number(b.amount) || 0), 0));
+        const prevBal = round2(prevBalBefore + openInPeriod);
         const netPayable = round2(prevBal + periodBillAmt - totalPaid);
 
         const rows = [];
-        if (prevBal !== 0) {
+        if (prevBalBefore !== 0) {
           rows.push({
-            type: prevBal > 0 ? 'opening_due' : 'opening_adv',
-            date: '', label: prevBal > 0 ? 'पिछला बकाया' : 'पिछला जमा', amt: prevBal
+            type: prevBalBefore > 0 ? 'opening_due' : 'opening_adv',
+            date: (openDate && openDate < fromD && prevBalBefore === openSigned) ? openDate : '',
+            label: prevBalBefore > 0 ? 'पिछला बकाया' : 'पिछला जमा',
+            amt: prevBalBefore
           });
         }
         const events = [
+          ...(openInPeriod !== 0 ? [{
+            sortDate: openDate, order: 0,
+            type: openInPeriod > 0 ? 'opening_due' : 'opening_adv',
+            date: openDate, label: 'ओपनिंग बैलेंस', amt: openInPeriod
+          }] : []),
           ...Object.values(dayMap).map(d => ({ sortDate: d.date, order: 1, type: 'milk', ...d })),
           ...periodPays.map(p => ({ sortDate: p.date, order: 2, type: 'pay', date: p.date, mode: p.mode || 'Cash', note: p.note || '', amt: Number(p.amount) || 0 }))
         ].sort((a, b) => a.sortDate.localeCompare(b.sortDate) || a.order - b.order);
@@ -1827,7 +1978,7 @@ function jsonOut_(obj, cb) {
               ${bd.rows.length ? bd.rows.map(r => {
                 if (r.type === 'opening_due' || r.type === 'opening_adv') {
                   return `<tr class="${r.type === 'opening_due' ? 'row-opening-due' : 'row-opening-adv'}">
-                    <td style="${rowPad}">-</td>
+                    <td style="${rowPad}">${r.date ? fmtDateIN(r.date) : '-'}</td>
                     <td colspan="5" style="${rowPad}text-align:left;padding-left:8px;">${r.label}</td>
                     <td style="${rowPad}">${r.amt < 0 ? '- ' + fmtINR(Math.abs(r.amt)) : fmtINR(r.amt)}</td>
                   </tr>`;
@@ -1881,7 +2032,7 @@ function jsonOut_(obj, cb) {
               ${bd.rows.length ? bd.rows.map(r => {
                 if (r.type === 'opening_due' || r.type === 'opening_adv') {
                   return `<tr class="${r.type === 'opening_due' ? 'row-opening-due' : 'row-opening-adv'}">
-                    <td style="${rowPad}">-</td>
+                    <td style="${rowPad}">${r.date ? fmtDateIN(r.date) : '-'}</td>
                     <td colspan="3" style="${rowPad}text-align:left;padding-left:8px;">${r.label}</td>
                     <td style="${rowPad}">${r.amt < 0 ? '- ' + fmtINR(Math.abs(r.amt)) : fmtINR(r.amt)}</td>
                   </tr>`;
@@ -2161,7 +2312,7 @@ function jsonOut_(obj, cb) {
               ctx.fillRect(tx, y, tw, rh); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.strokeRect(tx, y, tw, rh);
               ctx.fillStyle = r.type === 'opening_due' ? '#9a3412' : '#065f46';
               ctx.font = `800 ${fSize}px "Noto Sans Devanagari", Inter, sans-serif`;
-              ctx.textAlign = 'center'; ctx.fillText('-', colX[0] + cols[0] / 2, y + rh * 0.68);
+              ctx.textAlign = 'center'; ctx.fillText(r.date ? fmtDateIN(r.date) : '-', colX[0] + cols[0] / 2, y + rh * 0.68);
               ctx.textAlign = 'left'; ctx.fillText(r.label, colX[1] + 12, y + rh * 0.68);
               ctx.textAlign = 'center'; ctx.fillText(r.amt < 0 ? '- ' + fmtINR(Math.abs(r.amt)) : fmtINR(r.amt), colX[6] + cols[6] / 2, y + rh * 0.68);
             } else if (r.type === 'pay') {
@@ -2237,7 +2388,7 @@ function jsonOut_(obj, cb) {
               ctx.fillRect(tx, y, tw, rh); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.strokeRect(tx, y, tw, rh);
               ctx.fillStyle = r.type === 'opening_due' ? '#9a3412' : '#065f46';
               ctx.font = `800 ${fSize}px "Noto Sans Devanagari", Inter, sans-serif`;
-              ctx.textAlign = 'center'; ctx.fillText('-', colX[0] + cols[0] / 2, y + rh * 0.68);
+              ctx.textAlign = 'center'; ctx.fillText(r.date ? fmtDateIN(r.date) : '-', colX[0] + cols[0] / 2, y + rh * 0.68);
               ctx.textAlign = 'left'; ctx.fillText(r.label, colX[1] + 14, y + rh * 0.68);
               ctx.textAlign = 'center'; ctx.fillText(r.amt < 0 ? '- ' + fmtINR(Math.abs(r.amt)) : fmtINR(r.amt), colX[4] + cols[4] / 2, y + rh * 0.68);
             } else if (r.type === 'pay') {
@@ -2282,7 +2433,9 @@ function jsonOut_(obj, cb) {
       }
 
       async function buildReceiptCanvas(rc) {
-        const SCALE = 2, W = 720, H = 620;
+        const isCust = rc.kind === 'customer';
+        const showCurMonthRow = isCust && rc.includeCurMonth && Number(rc.curMonthSales) > 0;
+        const SCALE = 2, W = 720, H = showCurMonthRow ? 690 : (isCust ? 655 : 620);
         const c = document.createElement('canvas');
         c.width = W * SCALE; c.height = H * SCALE;
         const ctx = c.getContext('2d');
@@ -2293,7 +2446,7 @@ function jsonOut_(obj, cb) {
         const s = state.settings;
         const logoImg = await getLogoImage();
         rRect(ctx, 30, 30, W - 60, 110, 12);
-        ctx.fillStyle = rc.kind === 'customer' ? '#065f46' : (rc.kind === 'supplier' ? '#0369a1' : '#be123c');
+        ctx.fillStyle = isCust ? '#065f46' : (rc.kind === 'supplier' ? '#0369a1' : '#be123c');
         ctx.fill();
         let tx = 54;
         if (logoImg) {
@@ -2314,6 +2467,9 @@ function jsonOut_(obj, cb) {
           ['भुगतान माध्यम', rc.mode],
           ['विवरण / नोट', rc.note || '-']
         ];
+        if (showCurMonthRow) {
+          rows.push([`चालू माह (${rc.curMonthLabel}) बिक्री`, fmtINR(rc.curMonthSales)]);
+        }
         let y = 180;
         rows.forEach(([k, v]) => {
           ctx.fillStyle = '#64748b'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
@@ -2332,12 +2488,23 @@ function jsonOut_(obj, cb) {
         ctx.font = '800 32px "Noto Sans Devanagari", Inter, sans-serif';
         ctx.fillText(fmtINR(rc.amount), W / 2, y + 80);
 
+        const balTitle = isCust ? (rc.includeCurMonth ? 'कुल वर्तमान शेष' : 'वर्तमान शेष (पिछला हिसाब)') : 'वर्तमान शेष';
+        const balSuffix = rc.balAfter > 0 ? (isCust ? 'बकाया' : 'देना है') : (rc.balAfter < 0 ? 'एडवांस' : 'चुकता');
         ctx.fillStyle = rc.balAfter > 0 ? '#be123c' : '#065f46';
         ctx.font = '800 19px "Noto Sans Devanagari", Inter, sans-serif';
-        ctx.fillText(`वर्तमान शेष: ${fmtINR(Math.abs(rc.balAfter))} ${rc.balAfter > 0 ? (rc.kind === 'customer' ? 'बकाया' : 'देना है') : (rc.balAfter < 0 ? 'एडवांस' : 'चुकता')}`, W / 2, y + 132);
+        ctx.fillText(`${balTitle}: ${fmtINR(Math.abs(rc.balAfter))} ${balSuffix}`, W / 2, y + 132);
+
+        if (isCust) {
+          const noteTxt = rc.includeCurMonth
+            ? `(चालू माह ${rc.curMonthLabel} का दूध बकाया सहित)`
+            : `(चालू माह ${rc.curMonthLabel} का दूध बकाया छोड़कर)`;
+          ctx.fillStyle = '#64748b';
+          ctx.font = '700 14px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(noteTxt, W / 2, y + 160);
+        }
 
         ctx.fillStyle = '#475569'; ctx.font = '700 14px "Noto Sans Devanagari", Inter, sans-serif';
-        ctx.fillText(`${s.tagline || DEFAULT_TAGLINE}`, W / 2, H - 36);
+        ctx.fillText(`${s.tagline || DEFAULT_TAGLINE}`, W / 2, H - 30);
         return c;
       }
 
@@ -2381,6 +2548,7 @@ function jsonOut_(obj, cb) {
           pushStr(`${contId} 0 obj\n<< /Length ${stStr.length} >>\nstream\n${stStr}endstream\nendobj\n`);
         }
 
+        // Write PDF cross-reference table and trailer, then return the final Blob
         const xref = offset;
         pushStr(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
         for (let k = 1; k < offsets.length; k++) pushStr(String(offsets[k]).padStart(10, '0') + ' 00000 n \n');
@@ -2388,6 +2556,7 @@ function jsonOut_(obj, cb) {
         return new Blob(chunks, { type: 'application/pdf' });
       }
 
+      // Trigger a browser file download for any generated Blob
       function downloadBlob(blob, filename) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -2396,6 +2565,34 @@ function jsonOut_(obj, cb) {
         setTimeout(() => URL.revokeObjectURL(url), 1500);
       }
 
+      // Format WhatsApp bill summary text respecting the current Shift ON/OFF mode
+      function buildBillWaText(bd) {
+        const s = state.settings;
+        const shiftOn = isShiftOn();
+        const lines = [
+          `*${s.dairyName || DEFAULT_NAME}*`,
+          `_${s.tagline || DEFAULT_TAGLINE}_`,
+          s.mobile ? `📞 ${s.mobile}` : '',
+          `━━━━━━━━━━━━━━━━`,
+          `${bd.isSup ? 'सप्लायर' : 'ग्राहक'}: *${bd.party.name}*`,
+          `अवधि: ${fmtDateIN(bd.fromD)} से ${fmtDateIN(bd.toD)}`,
+          ...(shiftOn
+            ? [
+                `🌅 सुबह: गाय ${fmtQty(bd.totMCow)}L | भैंस ${fmtQty(bd.totMBuf)}L`,
+                `🌆 शाम: गाय ${fmtQty(bd.totECow)}L | भैंस ${fmtQty(bd.totEBuf)}L`
+              ]
+            : [`🐄 गाय: ${fmtQty(bd.totCow)}L | 🐃 भैंस: ${fmtQty(bd.totBuf)}L`]),
+          `🥛 कुल दूध: *${fmtQty(bd.totMilk)} L*`,
+          `━━━━━━━━━━━━━━━━`,
+          bd.prevBal !== 0 ? `${bd.prevBal > 0 ? 'पिछला बकाया' : 'पिछला जमा'}: ${fmtINR(Math.abs(bd.prevBal))}` : '',
+          `अवधि बिल: ${fmtINR(bd.periodBillAmt)}`,
+          `${bd.isSup ? 'दिया भुगतान' : 'जमा भुगतान'}: ${fmtINR(bd.totalPaid)}`,
+          `*${bd.netPayable < 0 ? 'अतिरिक्त जमा' : 'कुल देय बकाया'}: ${fmtINR(Math.abs(bd.netPayable))}*`
+        ].filter(Boolean);
+        return lines.join('\n');
+      }
+
+      // Share generated PNG/PDF via Web Share API when supported, otherwise download it
       async function shareOrDownloadFile(blob, filename, title, text) {
         try {
           const file = new File([blob], filename, { type: blob.type });
@@ -2408,41 +2605,47 @@ function jsonOut_(obj, cb) {
         toast(`📥 ${filename} डाउनलोड हो गई`);
       }
 
-      function buildBillWaText(bd) {
-        const s = state.settings;
-        const shiftOn = isShiftOn();
-        return [
-          `*${s.dairyName || DEFAULT_NAME}*`,
-          `_${s.tagline || DEFAULT_TAGLINE}_`,
-          s.mobile ? `📞 ${s.mobile}` : '',
-          `━━━━━━━━━━━━━━━━`,
-          `${bd.isSup ? 'सप्लायर' : 'ग्राहक'}: *${bd.party.name}*`,
-          `अवधि: ${fmtDateIN(bd.fromD)} से ${fmtDateIN(bd.toD)}`,
-          shiftOn ? `🌅 सुबह: गाय ${fmtQty(bd.totMCow)}L | भैंस ${fmtQty(bd.totMBuf)}L` : `🐄 गाय दूध: ${fmtQty(bd.totCow)}L | 🐃 भैंस दूध: ${fmtQty(bd.totBuf)}L`,
-          shiftOn ? `🌆 शाम: गाय ${fmtQty(bd.totECow)}L | भैंस ${fmtQty(bd.totEBuf)}L` : '',
-          `🥛 कुल दूध: *${fmtQty(bd.totMilk)} L*`,
-          `━━━━━━━━━━━━━━━━`,
-          bd.prevBal !== 0 ? `${bd.prevBal > 0 ? 'पिछला बकाया' : 'पिछला जमा'}: ${fmtINR(Math.abs(bd.prevBal))}` : '',
-          `अवधि बिल: ${fmtINR(bd.periodBillAmt)}`,
-          `${bd.isSup ? 'दिया भुगतान' : 'जमा भुगतान'}: ${fmtINR(bd.totalPaid)}`,
-          `*${bd.netPayable < 0 ? 'अतिरिक्त जमा' : 'कुल देय बकाया'}: ${fmtINR(Math.abs(bd.netPayable))}*`
-        ].filter(Boolean).join('\n');
-      }
-
-      function openReceiptModal(kind, payId) {
+      function openReceiptModal(kind, payId, overrideIncludeCurMonth = null) {
         const arr = kind === 'supplier' ? state.supplierPayments : (kind === 'expense_party' ? state.expensePayments : state.payments);
         const p = arr.find(x => x.id === payId);
         if (!p) return;
+        const isCust = kind === 'customer';
         const partyId = kind === 'supplier' ? p.supplierId : (kind === 'expense_party' ? p.partyId : p.customerId);
         const party = kind === 'supplier'
           ? state.suppliers.find(x => x.id === partyId)
           : (kind === 'expense_party' ? state.expenseParties.find(x => x.id === partyId) : state.customers.find(x => x.id === partyId));
-        const balAfter = kind === 'supplier'
-          ? getSupplierBalance(partyId)
-          : (kind === 'expense_party' ? getExpensePartyBalance(partyId) : getCustomerBalance(partyId));
+
+        const includeCurMonth = isCust
+          ? (typeof overrideIncludeCurMonth === 'boolean' ? overrideIncludeCurMonth : (state.settings.receiptIncludeCurMonth !== false))
+          : true;
+
+        let curMonthLabel = '', curMonthSales = 0, balAfter = 0;
+        if (isCust) {
+          const bd = getCustomerCurMonthBreakdown(partyId);
+          curMonthLabel = bd.monthLabel;
+          curMonthSales = bd.curMonthSales;
+          balAfter = includeCurMonth ? bd.fullBal : bd.balWithoutCurMonth;
+        } else if (kind === 'supplier') {
+          balAfter = getSupplierBalance(partyId);
+        } else {
+          balAfter = getExpensePartyBalance(partyId);
+        }
+
         const s = state.settings;
+        const balTitle = isCust ? (includeCurMonth ? 'कुल वर्तमान शेष' : 'वर्तमान शेष (पिछला हिसाब)') : 'वर्तमान शेष';
+        const balSuffix = balAfter > 0 ? (isCust ? 'बकाया' : 'देना है') : (balAfter < 0 ? 'एडवांस' : 'चुकता');
+        const balNote = isCust
+          ? (includeCurMonth ? `(चालू माह ${curMonthLabel} का दूध बकाया सहित)` : `(चालू माह ${curMonthLabel} का दूध बकाया छोड़कर)`)
+          : '';
+        const showCurMonthRow = isCust && includeCurMonth && curMonthSales > 0;
+
         const rc = {
           kind,
+          payId,
+          partyId,
+          includeCurMonth,
+          curMonthLabel,
+          curMonthSales,
           recNo: (p.id || '').slice(-6).toUpperCase(),
           date: p.date,
           mode: p.mode || 'Cash',
@@ -2450,9 +2653,9 @@ function jsonOut_(obj, cb) {
           amount: Number(p.amount) || 0,
           partyName: party ? party.name : '-',
           partyMobile: party ? (party.mobile || '') : '',
-          partyLbl: kind === 'customer' ? 'ग्राहक' : (kind === 'supplier' ? 'सप्लायर' : 'उधार पार्टी'),
-          title: kind === 'customer' ? 'जमा भुगतान रसीद' : 'भुगतान रसीद',
-          amtLbl: kind === 'customer' ? 'प्राप्त जमा राशि' : 'दिया गया भुगतान',
+          partyLbl: isCust ? 'ग्राहक' : (kind === 'supplier' ? 'सप्लायर' : 'उधार पार्टी'),
+          title: isCust ? 'जमा भुगतान रसीद' : 'भुगतान रसीद',
+          amtLbl: isCust ? 'प्राप्त जमा राशि' : 'दिया गया भुगतान',
           balAfter
         };
         cachedReceipt = rc;
@@ -2463,17 +2666,37 @@ function jsonOut_(obj, cb) {
           `${rc.partyLbl}: *${rc.partyName}*`,
           `तारीख: ${fmtDateIN(rc.date)}`,
           `माध्यम: ${rc.mode}${rc.note ? ' (' + rc.note + ')' : ''}`,
+          showCurMonthRow ? `चालू माह (${curMonthLabel}) बिक्री: ${fmtINR(curMonthSales)}` : '',
           `${rc.amtLbl}: *${fmtINR(rc.amount)}*`,
-          `वर्तमान शेष: *${fmtINR(Math.abs(balAfter))} ${balAfter > 0 ? (kind === 'customer' ? 'बकाया' : 'देना है') : (balAfter < 0 ? 'एडवांस' : 'चुकता')}*`,
+          `${balTitle}: *${fmtINR(Math.abs(balAfter))} ${balSuffix}*`,
+          balNote,
           `━━━━━━━━━━━━━━━━`,
           s.tagline || DEFAULT_TAGLINE,
           s.mobile ? `📞 ${s.mobile}` : ''
         ].filter(Boolean).join('\n');
 
+        // Toggle bar inside Receipt Modal (only shown for customer receipts)
+        const toggleBox = document.getElementById('receiptCurMonthToggleBox');
+        if (toggleBox) {
+          if (isCust) {
+            toggleBox.classList.remove('hidden');
+            const metaEl = document.getElementById('receiptCurMonthMeta');
+            if (metaEl) metaEl.textContent = `चालू माह (${curMonthLabel}) का दूध बकाया: ${fmtINR(curMonthSales)}`;
+            const onBtn = document.getElementById('btnRecIncCurOn');
+            const offBtn = document.getElementById('btnRecIncCurOff');
+            if (onBtn && offBtn) {
+              onBtn.className = 'h-9 rounded-lg text-[11px] font-extrabold transition ' + (includeCurMonth ? 'bg-emerald-700 text-white shadow' : 'bg-white text-slate-700 border border-slate-300');
+              offBtn.className = 'h-9 rounded-lg text-[11px] font-extrabold transition ' + (!includeCurMonth ? 'bg-amber-600 text-white shadow' : 'bg-white text-slate-700 border border-slate-300');
+            }
+          } else {
+            toggleBox.classList.add('hidden');
+          }
+        }
+
         document.getElementById('receiptModalTitle').textContent = '🧾 ' + rc.title;
         document.getElementById('receiptCardBox').innerHTML = `
           <div id="activeReceiptSheet" class="rounded-xl border-2 border-emerald-700 overflow-hidden bg-white text-sm">
-            <div class="p-3 text-white ${kind==='customer'?'bg-emerald-800':(kind==='supplier'?'bg-sky-700':'bg-rose-700')}">
+            <div class="p-3 text-white ${isCust?'bg-emerald-800':(kind==='supplier'?'bg-sky-700':'bg-rose-700')}">
               <div class="font-extrabold text-base">${esc(s.dairyName || DEFAULT_NAME)}</div>
               <div class="text-xs text-amber-200 font-bold">${rc.title} • #${rc.recNo}</div>
             </div>
@@ -2482,13 +2705,15 @@ function jsonOut_(obj, cb) {
               <div class="flex justify-between"><span class="text-slate-500 font-bold">${rc.partyLbl}:</span><span class="font-extrabold">${esc(rc.partyName)}</span></div>
               <div class="flex justify-between"><span class="text-slate-500 font-bold">माध्यम:</span><span class="font-extrabold">${esc(rc.mode)}</span></div>
               ${rc.note ? `<div class="flex justify-between"><span class="text-slate-500 font-bold">नोट:</span><span class="font-bold">${esc(rc.note)}</span></div>` : ''}
+              ${showCurMonthRow ? `<div class="flex justify-between"><span class="text-slate-500 font-bold">चालू माह (${esc(curMonthLabel)}) बिक्री:</span><span class="font-extrabold text-amber-800">${fmtINR(curMonthSales)}</span></div>` : ''}
               <div class="mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-center">
                 <div class="text-[11px] font-bold text-emerald-700">${rc.amtLbl}</div>
                 <div class="text-2xl font-extrabold text-emerald-900">${fmtINR(rc.amount)}</div>
               </div>
               <div class="text-center font-extrabold pt-1 ${balAfter > 0 ? 'text-rose-600' : 'text-emerald-700'}">
-                वर्तमान शेष: ${fmtINR(Math.abs(balAfter))} ${balAfter > 0 ? (kind === 'customer' ? 'बकाया' : 'देना है') : (balAfter < 0 ? 'एडवांस' : 'चुकता')}
+                ${balTitle}: ${fmtINR(Math.abs(balAfter))} ${balSuffix}
               </div>
+              ${balNote ? `<div class="text-center text-[10.5px] font-bold text-slate-500">${esc(balNote)}</div>` : ''}
             </div>
           </div>
         `;
@@ -2507,18 +2732,24 @@ function jsonOut_(obj, cb) {
         if (ui.supLedgerId) {
           const sp = state.suppliers.find(x => x.id === ui.supLedgerId);
           if (!sp) { ui.supLedgerId = ''; return renderPurchaseTab(); }
-          const open = (Number(sp.openingAmt) || 0) * (sp.openingType === 'advance' ? -1 : 1);
+          const open = round2((Number(sp.openingAmt) || 0) * (sp.openingType === 'advance' ? -1 : 1));
+          const hasOpenDate = Boolean(open !== 0 && sp.openingDate);
           const rows = [
+            ...(hasOpenDate ? [{
+              date: sp.openingDate, order: 0,
+              desc: `ओपनिंग बैलेंस (${open > 0 ? 'बकाया' : 'एडवांस'})`,
+              debit: open > 0 ? open : 0, credit: open < 0 ? Math.abs(open) : 0, id: '', kind: 'opening'
+            }] : []),
             ...state.purchases.filter(p => !p.isCash && p.supplierId === sp.id).map(p => ({
-              date: p.date, desc: `खरीद (${shiftLabelTxt(p.shift)}): गाय ${fmtQty(p.cowQty)}L, भैंस ${fmtQty(p.bufQty)}L`,
+              date: p.date, order: 1, desc: `खरीद (${shiftLabelTxt(p.shift)}): गाय ${fmtQty(p.cowQty)}L, भैंस ${fmtQty(p.bufQty)}L`,
               debit: Number(p.amount) || 0, credit: 0, id: p.id, kind: 'pur'
             })),
             ...state.supplierPayments.filter(p => p.supplierId === sp.id).map(p => ({
-              date: p.date, desc: `भुगतान दिया (${p.mode || 'Cash'})${p.note ? ' • ' + p.note : ''}`,
+              date: p.date, order: 2, desc: `भुगतान दिया (${p.mode || 'Cash'})${p.note ? ' • ' + p.note : ''}`,
               debit: 0, credit: Number(p.amount) || 0, id: p.id, kind: 'spay'
             }))
-          ].sort((a, b) => a.date.localeCompare(b.date));
-          let run = open;
+          ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+          let run = hasOpenDate ? 0 : open;
           rows.forEach(r => { run = round2(run + r.debit - r.credit); r.bal = run; });
 
           document.getElementById('tab-purchase').innerHTML = `
@@ -2545,16 +2776,16 @@ function jsonOut_(obj, cb) {
                 <table class="w-full text-xs border-collapse">
                   <thead><tr class="bg-slate-800 text-white"><th class="p-2 text-left">तारीख</th><th class="p-2 text-left">विवरण</th><th class="p-2 text-right">खरीद (+)</th><th class="p-2 text-right">भुगतान (−)</th><th class="p-2 text-right">शेष</th><th class="p-2"></th></tr></thead>
                   <tbody>
-                    ${open !== 0 ? `<tr class="bg-amber-50 font-bold border-b"><td class="p-2">-</td><td class="p-2">ओपनिंग बैलेंस</td><td class="p-2 text-right">${open > 0 ? fmtINR(open) : '-'}</td><td class="p-2 text-right">${open < 0 ? fmtINR(Math.abs(open)) : '-'}</td><td class="p-2 text-right">${fmtINR(open)}</td><td></td></tr>` : ''}
+                    ${!hasOpenDate && open !== 0 ? `<tr class="bg-amber-50 font-bold border-b"><td class="p-2">-</td><td class="p-2">ओपनिंग बैलेंस</td><td class="p-2 text-right">${open > 0 ? fmtINR(open) : '-'}</td><td class="p-2 text-right">${open < 0 ? fmtINR(Math.abs(open)) : '-'}</td><td class="p-2 text-right">${fmtINR(open)}</td><td></td></tr>` : ''}
                     ${rows.slice().reverse().map(r => `
-                      <tr class="border-b border-slate-100 ${r.kind === 'spay' ? 'bg-emerald-50/60' : ''}">
+                      <tr class="border-b border-slate-100 ${r.kind === 'spay' ? 'bg-emerald-50/60' : (r.kind === 'opening' ? 'bg-amber-50 font-bold' : '')}">
                         <td class="p-2 font-bold whitespace-nowrap">${fmtDateIN(r.date)}</td>
                         <td class="p-2">${esc(r.desc)}</td>
                         <td class="p-2 text-right font-bold">${r.debit ? fmtINR(r.debit) : '-'}</td>
                         <td class="p-2 text-right font-bold text-emerald-700">${r.credit ? fmtINR(r.credit) : '-'}</td>
                         <td class="p-2 text-right font-extrabold ${r.bal > 0 ? 'text-rose-600' : 'text-emerald-700'}">${fmtINR(r.bal)}</td>
                         <td class="p-2 text-center whitespace-nowrap">
-                          ${r.kind === 'spay' ? `<button type="button" onclick="app.openReceiptModal('supplier','${r.id}')" class="mr-1 text-emerald-700" title="रसीद भेजें">🧾</button><button type="button" onclick="app.deletePayment('supplier','${r.id}')" class="text-rose-500">🗑️</button>` : `<button type="button" onclick="app.deletePurchase('${r.id}')" class="text-rose-500">🗑️</button>`}
+                          ${r.kind === 'opening' ? '' : (r.kind === 'spay' ? `<button type="button" onclick="app.openReceiptModal('supplier','${r.id}')" class="mr-1 text-emerald-700" title="रसीद भेजें">🧾</button><button type="button" onclick="app.deletePayment('supplier','${r.id}')" class="text-rose-500">🗑️</button>` : `<button type="button" onclick="app.deletePurchase('${r.id}')" class="text-rose-500">🗑️</button>`)}
                         </td>
                       </tr>
                     `).join('')}
@@ -2648,6 +2879,7 @@ function jsonOut_(obj, cb) {
                     <div>
                       <div class="text-sm font-extrabold text-slate-900">${esc(sp.name)}</div>
                       <div class="text-[11px] text-slate-500 font-semibold">${esc(sp.mobile || '-')} • गाय ₹${sp.cowRate} • भैंस ₹${sp.bufRate}</div>
+                      ${Number(sp.openingAmt) > 0 && sp.openingDate ? `<div class="text-[10px] text-slate-500 font-semibold mt-0.5">📅 ओपनिंग: ${fmtINR(sp.openingAmt)} (${sp.openingType === 'advance' ? 'एडवांस' : 'बकाया'}) • ${fmtDateIN(sp.openingDate)}</div>` : ''}
                     </div>
                     <span class="px-2 py-1 rounded-lg text-xs font-extrabold ${bal > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
                       ${fmtINR(Math.abs(bal))} ${bal > 0 ? 'देना है' : (bal < 0 ? 'एडवांस' : 'चुकता')}
@@ -2700,18 +2932,24 @@ function jsonOut_(obj, cb) {
         if (ui.expPartyLedgerId) {
           const ep = state.expenseParties.find(x => x.id === ui.expPartyLedgerId);
           if (!ep) { ui.expPartyLedgerId = ''; return renderExpensesTab(); }
-          const open = (Number(ep.openingAmt) || 0) * (ep.openingType === 'advance' ? -1 : 1);
+          const open = round2((Number(ep.openingAmt) || 0) * (ep.openingType === 'advance' ? -1 : 1));
+          const hasOpenDate = Boolean(open !== 0 && ep.openingDate);
           const rows = [
+            ...(hasOpenDate ? [{
+              date: ep.openingDate, order: 0,
+              desc: `ओपनिंग बैलेंस (${open > 0 ? 'बकाया' : 'एडवांस'})`,
+              debit: open > 0 ? open : 0, credit: open < 0 ? Math.abs(open) : 0, id: '', kind: 'opening'
+            }] : []),
             ...state.expenses.filter(e => e.payType === 'credit' && e.partyId === ep.id).map(e => ({
-              date: e.date, desc: `उधार खर्च: ${catInfo(e.cat).icon} ${catInfo(e.cat).name}${e.note ? ' • ' + e.note : ''}`,
+              date: e.date, order: 1, desc: `उधार खर्च: ${catInfo(e.cat).icon} ${catInfo(e.cat).name}${e.note ? ' • ' + e.note : ''}`,
               debit: Number(e.amount) || 0, credit: 0, id: e.id, kind: 'exp'
             })),
             ...state.expensePayments.filter(p => p.partyId === ep.id).map(p => ({
-              date: p.date, desc: `भुगतान दिया (${p.mode || 'Cash'})${p.note ? ' • ' + p.note : ''}`,
+              date: p.date, order: 2, desc: `भुगतान दिया (${p.mode || 'Cash'})${p.note ? ' • ' + p.note : ''}`,
               debit: 0, credit: Number(p.amount) || 0, id: p.id, kind: 'epay'
             }))
-          ].sort((a, b) => a.date.localeCompare(b.date));
-          let run = open;
+          ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+          let run = hasOpenDate ? 0 : open;
           rows.forEach(r => { run = round2(run + r.debit - r.credit); r.bal = run; });
 
           document.getElementById('tab-expenses').innerHTML = `
@@ -2737,16 +2975,16 @@ function jsonOut_(obj, cb) {
                 <table class="w-full text-xs border-collapse">
                   <thead><tr class="bg-slate-800 text-white"><th class="p-2 text-left">तारीख</th><th class="p-2 text-left">विवरण</th><th class="p-2 text-right">उधार (+)</th><th class="p-2 text-right">भुगतान (−)</th><th class="p-2 text-right">शेष</th><th class="p-2"></th></tr></thead>
                   <tbody>
-                    ${open !== 0 ? `<tr class="bg-amber-50 font-bold border-b"><td class="p-2">-</td><td class="p-2">ओपनिंग बैलेंस</td><td class="p-2 text-right">${open > 0 ? fmtINR(open) : '-'}</td><td class="p-2 text-right">${open < 0 ? fmtINR(Math.abs(open)) : '-'}</td><td class="p-2 text-right">${fmtINR(open)}</td><td></td></tr>` : ''}
+                    ${!hasOpenDate && open !== 0 ? `<tr class="bg-amber-50 font-bold border-b"><td class="p-2">-</td><td class="p-2">ओपनिंग बैलेंस</td><td class="p-2 text-right">${open > 0 ? fmtINR(open) : '-'}</td><td class="p-2 text-right">${open < 0 ? fmtINR(Math.abs(open)) : '-'}</td><td class="p-2 text-right">${fmtINR(open)}</td><td></td></tr>` : ''}
                     ${rows.slice().reverse().map(r => `
-                      <tr class="border-b border-slate-100 ${r.kind === 'epay' ? 'bg-emerald-50/60' : ''}">
+                      <tr class="border-b border-slate-100 ${r.kind === 'epay' ? 'bg-emerald-50/60' : (r.kind === 'opening' ? 'bg-amber-50 font-bold' : '')}">
                         <td class="p-2 font-bold whitespace-nowrap">${fmtDateIN(r.date)}</td>
                         <td class="p-2">${esc(r.desc)}</td>
                         <td class="p-2 text-right font-bold">${r.debit ? fmtINR(r.debit) : '-'}</td>
                         <td class="p-2 text-right font-bold text-emerald-700">${r.credit ? fmtINR(r.credit) : '-'}</td>
                         <td class="p-2 text-right font-extrabold ${r.bal > 0 ? 'text-rose-600' : 'text-emerald-700'}">${fmtINR(r.bal)}</td>
                         <td class="p-2 text-center whitespace-nowrap">
-                          ${r.kind === 'epay' ? `<button type="button" onclick="app.openReceiptModal('expense_party','${r.id}')" class="mr-1 text-emerald-700" title="रसीद भेजें">🧾</button><button type="button" onclick="app.deletePayment('expense_party','${r.id}')" class="text-rose-500">🗑️</button>` : `<button type="button" onclick="app.deleteExpense('${r.id}')" class="text-rose-500">🗑️</button>`}
+                          ${r.kind === 'opening' ? '' : (r.kind === 'epay' ? `<button type="button" onclick="app.openReceiptModal('expense_party','${r.id}')" class="mr-1 text-emerald-700" title="रसीद भेजें">🧾</button><button type="button" onclick="app.deletePayment('expense_party','${r.id}')" class="text-rose-500">🗑️</button>` : `<button type="button" onclick="app.deleteExpense('${r.id}')" class="text-rose-500">🗑️</button>`)}
                         </td>
                       </tr>
                     `).join('')}
@@ -2852,6 +3090,7 @@ function jsonOut_(obj, cb) {
                     <div>
                       <div class="text-sm font-extrabold text-slate-900">🏪 ${esc(ep.name)}</div>
                       <div class="text-[11px] text-slate-500 font-semibold">${esc(ep.mobile || '-')}${ep.address ? ' • ' + esc(ep.address) : ''}</div>
+                      ${Number(ep.openingAmt) > 0 && ep.openingDate ? `<div class="text-[10px] text-slate-500 font-semibold mt-0.5">📅 ओपनिंग: ${fmtINR(ep.openingAmt)} (${ep.openingType === 'advance' ? 'एडवांस' : 'बकाया'}) • ${fmtDateIN(ep.openingDate)}</div>` : ''}
                     </div>
                     <span class="px-2 py-1 rounded-lg text-xs font-extrabold ${bal > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
                       ${fmtINR(Math.abs(bal))} ${bal > 0 ? 'देना है' : (bal < 0 ? 'एडवांस' : 'चुकता')}
@@ -2980,7 +3219,7 @@ function jsonOut_(obj, cb) {
                 <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-50/40 border border-emerald-200">
                   <div class="min-w-0 flex-1">
                     <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${esc(x.obj.name)}</div>
-                    <div class="text-[10.5px] text-slate-500 font-semibold">${esc(x.obj.mobile || '-')}${x.obj.address ? ' • ' + esc(x.obj.address) : ''}</div>
+                    <div class="text-[10.5px] text-slate-500 font-semibold">${esc(x.obj.mobile || '-')}${x.obj.address ? ' • ' + esc(x.obj.address) : ''}${ui.duesFilter === 'opening' && x.obj.openingDate ? ' • 📅 ' + fmtDateIN(x.obj.openingDate) : ''}</div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     <span class="text-xs sm:text-sm font-extrabold text-rose-600 mr-1">${fmtINR(x.bal)}</span>
@@ -3009,7 +3248,7 @@ function jsonOut_(obj, cb) {
                         <span class="text-[10px] px-1.5 py-0.5 rounded font-extrabold ${isSup ? 'bg-sky-200 text-sky-900' : 'bg-rose-200 text-rose-900'}">${isSup ? '👨‍🌾 सप्लायर' : '🏪 खर्च पार्टी'}</span>
                         <span class="truncate">${esc(x.obj.name)}</span>
                       </div>
-                      <div class="text-[10.5px] text-slate-500 font-semibold mt-0.5">${esc(x.obj.mobile || '-')}${x.obj.address ? ' • ' + esc(x.obj.address) : ''}</div>
+                      <div class="text-[10.5px] text-slate-500 font-semibold mt-0.5">${esc(x.obj.mobile || '-')}${x.obj.address ? ' • ' + esc(x.obj.address) : ''}${ui.duesFilter === 'opening' && x.obj.openingDate ? ' • 📅 ' + fmtDateIN(x.obj.openingDate) : ''}</div>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                       <span class="text-xs sm:text-sm font-extrabold text-rose-700 mr-1">${fmtINR(x.bal)}</span>
@@ -3155,6 +3394,20 @@ function jsonOut_(obj, cb) {
               </div>
               <label class="toggle-switch">
                 <input type="checkbox" ${s.shiftEnabled !== false ? 'checked' : ''} onchange="app.toggleShiftEnabled(this.checked)" />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Customer Receipt Current Month Balance Toggle -->
+          <div class="glass-card p-4 space-y-2 border-teal-200 bg-teal-50/40">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-teal-950">🧾 ग्राहक जमा रसीद में चालू माह का बकाया</h3>
+                <div class="text-[11px] text-teal-800">${s.receiptIncludeCurMonth !== false ? 'चालू (ON): रसीद में चालू महीने का दूध बकाया जोड़कर कुल शेष दिखेगा।' : 'बंद (OFF): रसीद में केवल पिछला शेष दिखेगा (चालू महीने का दूध बिल छोड़कर)।'}</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" ${s.receiptIncludeCurMonth !== false ? 'checked' : ''} onchange="app.toggleDefaultReceiptCurMonth(this.checked)" />
                 <span class="toggle-slider"></span>
               </label>
             </div>
@@ -3514,8 +3767,19 @@ function jsonOut_(obj, cb) {
         autoEntryRegular: () => autoEntryRegularCustomers(),
         toggleAutoPrev: on => { state.settings.autoFillPrevDay = on; saveState(); toast(on ? '✓ ऑटो पिछला दिन चालू' : 'ऑटो पिछला दिन बंद'); },
         setSaleView: v => { ui.saleView = v; renderSalesTab(); },
+        toggleSaleView: v => { ui.saleView = (ui.saleView === v ? 'none' : v); renderSalesTab(); },
         setCashSaleMonth: m => { if (m) { ui.cashSaleMonth = m; renderSalesTab(); } },
         setCashSaleField: (f, v) => { if (f === 'name') ui.cashSaleName = v; else if (f === 'mode') ui.cashSaleMode = v; },
+        updateCashSaleLive: (type, val) => {
+          const num = Math.max(0, parseFloat(val) || 0);
+          if (type === 'cow') ui.cashSaleCow = num;
+          else ui.cashSaleBuf = num;
+          const btn = document.getElementById('cashSaleSaveBtn');
+          if (btn) {
+            const cRate = Number(state.settings.cowRate) || 55, bRate = Number(state.settings.bufRate) || 70;
+            btn.textContent = `✓ नकद बिक्री सेव करें (${fmtINR(round2(ui.cashSaleCow * cRate + ui.cashSaleBuf * bRate))})`;
+          }
+        },
         stepCashSaleQty: (type, delta) => {
           if (type === 'cow') ui.cashSaleCow = Math.max(0, round2(ui.cashSaleCow + delta));
           else ui.cashSaleBuf = Math.max(0, round2(ui.cashSaleBuf + delta));
@@ -3527,15 +3791,24 @@ function jsonOut_(obj, cb) {
           renderSalesTab();
         },
         saveCashSale: () => {
+          const cowEl = document.getElementById('cashSaleCowIn');
+          const bufEl = document.getElementById('cashSaleBufIn');
+          const nameEl = document.getElementById('cashSaleNameIn');
+          const modeEl = document.getElementById('cashSaleModeIn');
+          if (cowEl) ui.cashSaleCow = Math.max(0, parseFloat(cowEl.value) || 0);
+          if (bufEl) ui.cashSaleBuf = Math.max(0, parseFloat(bufEl.value) || 0);
+          if (nameEl) ui.cashSaleName = nameEl.value;
+          if (modeEl) ui.cashSaleMode = modeEl.value;
           if (ui.cashSaleCow <= 0 && ui.cashSaleBuf <= 0) return toast('दूध की मात्रा दर्ज करें');
           const cRate = Number(state.settings.cowRate) || 55, bRate = Number(state.settings.bufRate) || 70;
           const amount = round2(ui.cashSaleCow * cRate + ui.cashSaleBuf * bRate);
           state.sales.push({
             id: uid('csale'), isCash: true, customerId: 'CASH',
-            cashName: ui.cashSaleName.trim(), mode: ui.cashSaleMode || 'Cash',
+            cashName: (ui.cashSaleName || '').trim(), mode: ui.cashSaleMode || 'Cash',
             date: ui.saleDate, shift: isShiftOn() ? ui.saleShift : 'daily',
             cowQty: ui.cashSaleCow, bufQty: ui.cashSaleBuf, cowRate: cRate, bufRate: bRate, amount
           });
+          ui.cashSaleMonth = ui.saleDate.slice(0, 7);
           ui.cashSaleCow = 0; ui.cashSaleBuf = 0; ui.cashSaleName = '';
           saveState(); renderSalesTab(); toast(`✓ नकद बिक्री सेव हुई (${fmtINR(amount)})`);
           speakHindi(`नकद दूध बिक्री ${Math.round(amount)} रुपये दर्ज हुए`);
@@ -3637,6 +3910,7 @@ function jsonOut_(obj, cb) {
           }
           document.getElementById('cfOpenAmt').value = c ? (c.openingAmt || 0) : 0;
           document.getElementById('cfOpenType').value = c ? (c.openingType || 'due') : 'due';
+          document.getElementById('cfOpenDate').value = c ? (c.openingDate || '') : '';
           document.getElementById('custModal').classList.remove('hidden');
         },
         saveCustomer: e => {
@@ -3653,7 +3927,8 @@ function jsonOut_(obj, cb) {
             eCow: isShiftOn() ? (parseFloat(document.getElementById('cfECow').value) || 0) : 0,
             eBuf: isShiftOn() ? (parseFloat(document.getElementById('cfEBuf').value) || 0) : 0,
             openingAmt: parseFloat(document.getElementById('cfOpenAmt').value) || 0,
-            openingType: document.getElementById('cfOpenType').value
+            openingType: document.getElementById('cfOpenType').value,
+            openingDate: document.getElementById('cfOpenDate').value || ''
           };
           if (!obj.name) return;
           if (id) { const c = state.customers.find(x => x.id === id); if (c) Object.assign(c, obj); }
@@ -3773,6 +4048,7 @@ function jsonOut_(obj, cb) {
           document.getElementById('sfBufRate').value = sp ? sp.bufRate : 60;
           document.getElementById('sfOpenAmt').value = sp ? (sp.openingAmt || 0) : 0;
           document.getElementById('sfOpenType').value = sp ? (sp.openingType || 'due') : 'due';
+          document.getElementById('sfOpenDate').value = sp ? (sp.openingDate || '') : '';
           document.getElementById('supModal').classList.remove('hidden');
         },
         saveSupplier: e => {
@@ -3785,7 +4061,8 @@ function jsonOut_(obj, cb) {
             cowRate: parseFloat(document.getElementById('sfCowRate').value) || 45,
             bufRate: parseFloat(document.getElementById('sfBufRate').value) || 60,
             openingAmt: parseFloat(document.getElementById('sfOpenAmt').value) || 0,
-            openingType: document.getElementById('sfOpenType').value
+            openingType: document.getElementById('sfOpenType').value,
+            openingDate: document.getElementById('sfOpenDate').value || ''
           };
           if (!obj.name) return;
           if (id) { const sp = state.suppliers.find(x => x.id === id); if (sp) Object.assign(sp, obj); }
@@ -3815,16 +4092,35 @@ function jsonOut_(obj, cb) {
           const party = kind === 'supplier' ? state.suppliers.find(x => x.id === partyId)
             : (kind === 'expense_party' ? state.expenseParties.find(x => x.id === partyId) : state.customers.find(x => x.id === partyId));
           if (!party) return;
-          const bal = kind === 'supplier' ? getSupplierBalance(partyId)
-            : (kind === 'expense_party' ? getExpensePartyBalance(partyId) : getCustomerBalance(partyId));
           document.getElementById('payModalTitle').textContent = kind === 'customer' ? 'ग्राहक से भुगतान जमा करें' : (kind === 'supplier' ? 'सप्लायर को भुगतान दें' : 'उधार पार्टी को भुगतान दें');
           document.getElementById('pfKind').value = kind;
           document.getElementById('pfPartyId').value = partyId;
-          document.getElementById('pfPartyInfo').textContent = `${party.name} • वर्तमान शेष: ${fmtINR(Math.abs(bal))} ${bal > 0 ? (kind === 'customer' ? 'बकाया' : 'देना है') : 'जमा'}`;
           document.getElementById('pfDate').value = todayISO();
-          document.getElementById('pfAmount').value = bal > 0 ? bal : '';
           document.getElementById('pfNote').value = '';
+          const curMonthWrap = document.getElementById('pfCurMonthWrap');
+          if (kind === 'customer') {
+            if (curMonthWrap) curMonthWrap.classList.remove('hidden');
+            const chk = document.getElementById('pfIncludeCurMonth');
+            if (chk) chk.checked = state.settings.receiptIncludeCurMonth !== false;
+            updatePayModalCustSummary(partyId, true);
+          } else {
+            if (curMonthWrap) curMonthWrap.classList.add('hidden');
+            const bal = kind === 'supplier' ? getSupplierBalance(partyId) : getExpensePartyBalance(partyId);
+            document.getElementById('pfPartyInfo').textContent = `${party.name} • वर्तमान शेष: ${fmtINR(Math.abs(bal))} ${bal > 0 ? 'देना है' : 'जमा'}`;
+            document.getElementById('pfAmount').value = bal > 0 ? bal : '';
+          }
           document.getElementById('payModal').classList.remove('hidden');
+        },
+        setPayIncludeCurMonth: on => {
+          state.settings.receiptIncludeCurMonth = Boolean(on);
+          saveState();
+          const kind = document.getElementById('pfKind').value;
+          const partyId = document.getElementById('pfPartyId').value;
+          if (kind === 'customer' && partyId) updatePayModalCustSummary(partyId, false);
+        },
+        fillPayAmount: amt => {
+          const el = document.getElementById('pfAmount');
+          if (el) el.value = Math.max(0, round2(amt));
         },
         savePayment: e => {
           e.preventDefault();
@@ -3844,6 +4140,8 @@ function jsonOut_(obj, cb) {
             newId = uid('epay'); party = state.expenseParties.find(x => x.id === partyId);
             state.expensePayments.push({ id: newId, partyId, date, amount, mode, note });
           } else {
+            const incEl = document.getElementById('pfIncludeCurMonth');
+            if (incEl) state.settings.receiptIncludeCurMonth = Boolean(incEl.checked);
             newId = uid('pay'); party = state.customers.find(x => x.id === partyId);
             state.payments.push({ id: newId, customerId: partyId, date, amount, mode, note });
           }
@@ -3852,7 +4150,16 @@ function jsonOut_(obj, cb) {
           renderActiveTab();
           toast(`✓ भुगतान सेव हुआ (${fmtINR(amount)})`);
           if (party) speakHindi(kind === 'customer' ? `${party.name}, ${Math.round(amount)} रुपये जमा हुए` : `${party.name}, ${Math.round(amount)} रुपये भुगतान दर्ज हुआ`);
-          openReceiptModal(kind, newId);
+          openReceiptModal(kind, newId, kind === 'customer' ? (state.settings.receiptIncludeCurMonth !== false) : null);
+        },
+        setReceiptIncludeCurMonth: val => {
+          const next = Boolean(val);
+          state.settings.receiptIncludeCurMonth = next;
+          saveState();
+          if (cachedReceipt && cachedReceipt.kind === 'customer' && cachedReceipt.payId) {
+            openReceiptModal('customer', cachedReceipt.payId, next);
+          }
+          toast(next ? '✅ रसीद में चालू माह का बकाया जोड़ा गया' : '🚫 रसीद से चालू माह का बकाया हटाया गया');
         },
         deletePayment: (kind, id) => {
           if (kind === 'supplier') state.supplierPayments = state.supplierPayments.filter(p => p.id !== id);
@@ -3950,6 +4257,7 @@ function jsonOut_(obj, cb) {
           document.getElementById('epfAddress').value = ep ? (ep.address || '') : '';
           document.getElementById('epfOpenAmt').value = ep ? (ep.openingAmt || 0) : 0;
           document.getElementById('epfOpenType').value = ep ? (ep.openingType || 'due') : 'due';
+          document.getElementById('epfOpenDate').value = ep ? (ep.openingDate || '') : '';
           document.getElementById('expPartyModal').classList.remove('hidden');
         },
         saveExpParty: e => {
@@ -3960,7 +4268,8 @@ function jsonOut_(obj, cb) {
             mobile: document.getElementById('epfMobile').value.trim(),
             address: document.getElementById('epfAddress').value.trim(),
             openingAmt: parseFloat(document.getElementById('epfOpenAmt').value) || 0,
-            openingType: document.getElementById('epfOpenType').value
+            openingType: document.getElementById('epfOpenType').value,
+            openingDate: document.getElementById('epfOpenDate').value || ''
           };
           if (!obj.name) return;
           if (id) { const ep = state.expenseParties.find(x => x.id === id); if (ep) Object.assign(ep, obj); }
@@ -4020,9 +4329,9 @@ function jsonOut_(obj, cb) {
         },
         exportDuesCsv: () => {
           const d = computeDuesData();
-          const rows = [['Type', 'Name', 'Mobile', 'Address', 'Amount', 'Filter'].map(csvCell).join(',')];
-          d.recvList.forEach(x => rows.push(['लेना (ग्राहक)', x.obj.name, x.obj.mobile || '', x.obj.address || '', x.bal, d.meta.label].map(csvCell).join(',')));
-          d.payList.forEach(x => rows.push([x.kind === 'supplier' ? 'देना (सप्लायर)' : 'देना (खर्च पार्टी)', x.obj.name, x.obj.mobile || '', x.obj.address || '', x.bal, d.meta.label].map(csvCell).join(',')));
+          const rows = [['Type', 'Name', 'Mobile', 'Address', 'OpeningDate', 'Amount', 'Filter'].map(csvCell).join(',')];
+          d.recvList.forEach(x => rows.push(['लेना (ग्राहक)', x.obj.name, x.obj.mobile || '', x.obj.address || '', x.obj.openingDate || '', x.bal, d.meta.label].map(csvCell).join(',')));
+          d.payList.forEach(x => rows.push([x.kind === 'supplier' ? 'देना (सप्लायर)' : 'देना (खर्च पार्टी)', x.obj.name, x.obj.mobile || '', x.obj.address || '', x.obj.openingDate || '', x.bal, d.meta.label].map(csvCell).join(',')));
           downloadBlob(new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8' }), `outstanding_dues_${todayISO()}.csv`);
         },
         printDuesReport: () => {
@@ -4035,12 +4344,12 @@ function jsonOut_(obj, cb) {
               <h3 style="margin:10px 0 4px;font-size:14px;">1. ग्राहकों से भुगतान आना बाकी है (${d.recvList.length}) — ${fmtINR(d.totRecv)}</h3>
               <table style="width:100%;border-collapse:collapse;font-size:12px;">
                 <thead><tr><th style="border:1px solid #000;padding:4px;">#</th><th style="border:1px solid #000;padding:4px;text-align:left;">नाम</th><th style="border:1px solid #000;padding:4px;">मोबाइल</th><th style="border:1px solid #000;padding:4px;text-align:right;">राशि</th></tr></thead>
-                <tbody>${d.recvList.map((x, i) => `<tr><td style="border:1px solid #000;padding:4px;text-align:center;">${i+1}</td><td style="border:1px solid #000;padding:4px;">${esc(x.obj.name)}</td><td style="border:1px solid #000;padding:4px;text-align:center;">${esc(x.obj.mobile || '-')}</td><td style="border:1px solid #000;padding:4px;text-align:right;font-weight:bold;">${fmtINR(x.bal)}</td></tr>`).join('') || '<tr><td colspan="4" style="border:1px solid #000;padding:6px;text-align:center;">कोई नहीं</td></tr>'}</tbody>
+                <tbody>${d.recvList.map((x, i) => `<tr><td style="border:1px solid #000;padding:4px;text-align:center;">${i+1}</td><td style="border:1px solid #000;padding:4px;">${esc(x.obj.name)}${d.meta.mode === 'opening' && x.obj.openingDate ? ` (${fmtDateIN(x.obj.openingDate)})` : ''}</td><td style="border:1px solid #000;padding:4px;text-align:center;">${esc(x.obj.mobile || '-')}</td><td style="border:1px solid #000;padding:4px;text-align:right;font-weight:bold;">${fmtINR(x.bal)}</td></tr>`).join('') || '<tr><td colspan="4" style="border:1px solid #000;padding:6px;text-align:center;">कोई नहीं</td></tr>'}</tbody>
               </table>
               <h3 style="margin:14px 0 4px;font-size:14px;">2. जिनको भुगतान करना है (${d.payList.length}) — ${fmtINR(d.totPay)}</h3>
               <table style="width:100%;border-collapse:collapse;font-size:12px;">
                 <thead><tr><th style="border:1px solid #000;padding:4px;">#</th><th style="border:1px solid #000;padding:4px;">प्रकार</th><th style="border:1px solid #000;padding:4px;text-align:left;">नाम</th><th style="border:1px solid #000;padding:4px;">मोबाइल</th><th style="border:1px solid #000;padding:4px;text-align:right;">राशि</th></tr></thead>
-                <tbody>${d.payList.map((x, i) => `<tr><td style="border:1px solid #000;padding:4px;text-align:center;">${i+1}</td><td style="border:1px solid #000;padding:4px;text-align:center;">${x.kind==='supplier'?'सप्लायर':'खर्च पार्टी'}</td><td style="border:1px solid #000;padding:4px;">${esc(x.obj.name)}</td><td style="border:1px solid #000;padding:4px;text-align:center;">${esc(x.obj.mobile || '-')}</td><td style="border:1px solid #000;padding:4px;text-align:right;font-weight:bold;">${fmtINR(x.bal)}</td></tr>`).join('') || '<tr><td colspan="5" style="border:1px solid #000;padding:6px;text-align:center;">कोई नहीं</td></tr>'}</tbody>
+                <tbody>${d.payList.map((x, i) => `<tr><td style="border:1px solid #000;padding:4px;text-align:center;">${i+1}</td><td style="border:1px solid #000;padding:4px;text-align:center;">${x.kind==='supplier'?'सप्लायर':'खर्च पार्टी'}</td><td style="border:1px solid #000;padding:4px;">${esc(x.obj.name)}${d.meta.mode === 'opening' && x.obj.openingDate ? ` (${fmtDateIN(x.obj.openingDate)})` : ''}</td><td style="border:1px solid #000;padding:4px;text-align:center;">${esc(x.obj.mobile || '-')}</td><td style="border:1px solid #000;padding:4px;text-align:right;font-weight:bold;">${fmtINR(x.bal)}</td></tr>`).join('') || '<tr><td colspan="5" style="border:1px solid #000;padding:6px;text-align:center;">कोई नहीं</td></tr>'}</tbody>
               </table>
             </div>
           `;
@@ -4108,6 +4417,13 @@ function jsonOut_(obj, cb) {
           if (ui.tab === 'settings') renderSettingsTab();
           else renderActiveTab();
           toast(next ? '🌅🌆 शिफ्ट सिस्टम (सुबह/शाम) चालू हो गया' : '📅 शिफ्ट बंद — अब प्रतिदिन 1 ही एंट्री व बिल कॉलम दिखेगा');
+        },
+        toggleDefaultReceiptCurMonth: val => {
+          const next = typeof val === 'boolean' ? val : (state.settings.receiptIncludeCurMonth === false);
+          state.settings.receiptIncludeCurMonth = next;
+          saveState();
+          if (ui.tab === 'settings') renderSettingsTab();
+          toast(next ? '✅ डिफ़ॉल्ट रसीद में चालू माह का बकाया जुड़ेगा' : '🚫 डिफ़ॉल्ट रसीद में चालू माह का बकाया नहीं जुड़ेगा');
         },
         toggleShiftBg: val => {
           const next = typeof val === 'boolean' ? val : (state.settings.shiftBgTheme === false);
@@ -4194,11 +4510,18 @@ function jsonOut_(obj, cb) {
         },
         loadDemoData: () => {
           const now = todayISO();
+          const demoOpenDate = shiftISO(now, -10);
           state.settings.mobile = state.settings.mobile || '9829012345';
           state.customers = [
-            { id: 'c1', name: 'राजेश शर्मा', mobile: '9829011111', address: 'शास्त्री नगर', cowRate: 55, bufRate: 70, mCow: 1, mBuf: 1, eCow: 0, eBuf: 1, openingAmt: 450, openingType: 'due' },
-            { id: 'c2', name: 'सुनीता वर्मा', mobile: '9829022222', address: 'आदर्श कॉलोनी', cowRate: 55, bufRate: 70, mCow: 2, mBuf: 0, eCow: 1, eBuf: 0, openingAmt: 200, openingType: 'advance' },
-            { id: 'c3', name: 'महेश जाट', mobile: '9829033333', address: 'मुख्य बाज़ार', cowRate: 55, bufRate: 70, mCow: 0, mBuf: 2, eCow: 0, eBuf: 1.5, openingAmt: 350, openingType: 'due' }
+            { id: 'c1', name: 'राजेश शर्मा', mobile: '9829011111', address: 'शास्त्री नगर', cowRate: 55, bufRate: 70, mCow: 1, mBuf: 1, eCow: 0, eBuf: 1, openingAmt: 450, openingType: 'due', openingDate: demoOpenDate },
+            { id: 'c2', name: 'सुनीता वर्मा', mobile: '9829022222', address: 'आदर्श कॉलोनी', cowRate: 55, bufRate: 70, mCow: 2, mBuf: 0, eCow: 1, eBuf: 0, openingAmt: 200, openingType: 'advance', openingDate: demoOpenDate },
+            { id: 'c3', name: 'महेश जाट', mobile: '9829033333', address: 'मुख्य बाज़ार', cowRate: 55, bufRate: 70, mCow: 0, mBuf: 2, eCow: 0, eBuf: 1.5, openingAmt: 350, openingType: 'due', openingDate: demoOpenDate }
+          ];
+          state.suppliers = [
+            { id: 's1', name: 'रामलाल गोदारा', mobile: '9414055555', address: 'बीदासर', cowRate: 45, bufRate: 60, openingAmt: 1200, openingType: 'due', openingDate: demoOpenDate }
+          ];
+          state.expenseParties = [
+            { id: 'ep1', name: 'श्रीराम खल भंडार', mobile: '9414099999', address: 'कृषि मंडी', openingAmt: 800, openingType: 'due', openingDate: demoOpenDate }
           ];
           state.suppliers = [
             { id: 's1', name: 'रामलाल गोदारा', mobile: '9414055555', address: 'बीदासर', cowRate: 45, bufRate: 60, openingAmt: 1200, openingType: 'due' }
