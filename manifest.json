@@ -1,14 +1,18 @@
 {
+"id": "./index.html",
 "name": "वीर तेजाजी - गोदारा डेयरी फार्म",
 "short_name": "गोदारा डेयरी",
-"description": "थारी सेहत रो ख्याल, म्हारो दूध बेमिसाल — डेयरी खाता, बिल एवं खर्च प्रबंधन",
+"description": "थारी सेहत रो ख्याल, म्हारो दूध बेमिसाल — दूध बिक्री, खरीद, उधार खर्च, बिल, रसीद एवं लाइव सिंक ऐप",
 "start_url": "./index.html",
 "scope": "./",
 "display": "standalone",
+"display_override": ["standalone", "minimal-ui"],
 "orientation": "portrait",
 "background_color": "#f1f5f9",
 "theme_color": "#065f46",
 "lang": "hi",
+"dir": "ltr",
+"categories": ["business", "finance", "productivity"],
 "icons": [
 {
 "src": "./icon.png",
