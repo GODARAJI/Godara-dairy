@@ -317,6 +317,7 @@
       <form id="payForm" onsubmit="app.savePayment(event)" class="space-y-3">
         <input type="hidden" id="pfKind" />
         <input type="hidden" id="pfPartyId" />
+        <!-- Live Auto Serial Receipt Number Preview -->
         <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-amber-50 border border-amber-300">
           <span class="text-[11px] font-extrabold text-amber-900">🔢 ऑटो रसीद संख्या</span>
           <span id="pfReceiptPreview" class="text-xs sm:text-sm font-extrabold text-emerald-900 font-mono tracking-wide bg-white px-2.5 py-0.5 rounded-lg border border-amber-200">#GDF/2027-0001</span>
@@ -396,19 +397,94 @@
     </div>
   </div>
 
-  <!-- रिपोर्ट बिल प्रीव्यू मोडल -->
+  <!-- रिपोर्ट बिल प्रीव्यू मोडल (सभी रिपोर्ट्स: लाभ-हानि, बकाया, रसीदें व ग्राहक विश्लेषण — PNG / PDF / WhatsApp) -->
   <div id="repBillModal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 max-h-[92vh] overflow-y-auto shadow-2xl space-y-3">
+    <div class="bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 max-h-[93vh] overflow-y-auto shadow-2xl space-y-3">
       <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-        <h3 class="text-base font-extrabold text-slate-900">📑 रिपोर्ट बिल प्रीव्यू</h3>
+        <h3 id="repBillModalTitle" class="text-base font-extrabold text-slate-900">📑 रिपोर्ट प्रीव्यू (फोटो / PDF)</h3>
         <button type="button" onclick="app.closeModal('repBillModal')" class="w-8 h-8 rounded-lg bg-slate-100 font-extrabold text-slate-600">✕</button>
       </div>
-      <div id="repBillPreviewBox" class="bg-slate-100 p-2.5 rounded-xl max-h-[50vh] overflow-y-auto space-y-2"></div>
-      <input type="tel" id="repWaPhone" class="w-full h-10 px-3 rounded-xl border border-slate-300 text-sm" placeholder="WhatsApp नंबर (वैकल्पिक)" />
+      <div id="repBillPreviewBox" class="bg-slate-100 p-2.5 rounded-xl max-h-[48vh] overflow-y-auto space-y-2"></div>
+      <div class="text-[10.5px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+        💡 मोबाइल पर <b>फोटो (WA)</b> या <b>PDF (WA)</b> दबाने पर शेयर मेनू खुलेगा — वहाँ से WhatsApp चुनकर सीधे भेज सकते हैं। कंप्यूटर पर फाइल डाउनलोड हो जाएगी।
+      </div>
+      <input type="tel" id="repWaPhone" class="w-full h-10 px-3 rounded-xl border border-slate-300 text-sm" placeholder="WhatsApp नंबर (केवल टेक्स्ट शेयर के लिए, वैकल्पिक)" />
       <div class="grid grid-cols-3 gap-2">
-        <button type="button" onclick="app.shareReportBill('png')" class="h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow">🖼️ फोटो (PNG)</button>
-        <button type="button" onclick="app.shareReportBill('pdf')" class="h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow">📄 पीडीएफ (PDF)</button>
-        <button type="button" onclick="app.shareReportBill('text')" class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">📝 टेक्स्ट</button>
+        <button type="button" onclick="app.shareReportBill('png')" class="h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow">🖼️ फोटो (WA)</button>
+        <button type="button" onclick="app.shareReportBill('pdf')" class="h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow">📄 PDF (WA)</button>
+        <button type="button" onclick="app.shareReportBill('text')" class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">📝 टेक्स्ट (WA)</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="app.shareReportBill('png_download')" class="h-9 rounded-xl bg-sky-50 text-sky-900 border border-sky-200 text-[11px] font-extrabold">📥 PNG डाउनलोड</button>
+        <button type="button" onclick="app.shareReportBill('pdf_download')" class="h-9 rounded-xl bg-rose-50 text-rose-900 border border-rose-200 text-[11px] font-extrabold">📥 PDF डाउनलोड</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- पेमेंट रिमाइंडर प्रीव्यू मोडल (फोटो / PDF / WhatsApp टेक्स्ट / प्रिंट) -->
+  <div id="reminderModal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/65 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 max-h-[95vh] overflow-y-auto shadow-2xl space-y-3">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+        <h3 class="text-base font-extrabold text-amber-950">🔔 पेमेंट रिमाइंडर (फोटो / PDF)</h3>
+        <button type="button" onclick="app.closeModal('reminderModal')" class="w-8 h-8 rounded-lg bg-slate-100 font-extrabold text-slate-600">✕</button>
+      </div>
+
+      <!-- रिमाइंडर विकल्प बार -->
+      <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 space-y-2 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">👤 ग्राहक चुनें</label>
+            <select id="rmCustSelect" onchange="app.setRemCust(this.value)" class="w-full h-10 px-2.5 rounded-lg border border-amber-300 bg-white font-extrabold text-slate-900"></select>
+          </div>
+          <div>
+            <label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">📅 बकाया अवधि चुनें</label>
+            <select id="rmDateModeSelect" onchange="app.setRemDateMode(this.value)" class="w-full h-10 px-2.5 rounded-lg border border-amber-300 bg-white font-extrabold text-slate-900">
+              <option value="prevMonthEnd">⏪ पिछले महीने तक (जमा घटाकर)</option>
+              <option value="todayTotal">📅 कुल आज तक बकाया</option>
+              <option value="specificDate">📆 स्पेसिफिक दिनांक तक</option>
+              <option value="customRange">🗓️ कस्टम अवधि (से – तक)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="rmSpecDateWrap" class="hidden">
+          <label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">📆 किस तारीख तक का बकाया दिखाएँ?</label>
+          <input type="date" id="rmSpecDateInput" onchange="app.setRemSpecificDate(this.value)" class="w-full h-10 px-3 rounded-lg border border-amber-300 bg-white font-bold" />
+        </div>
+
+        <div id="rmRangeWrap" class="hidden grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">से (From)</label>
+            <input type="date" id="rmFromInput" onchange="app.setRemCustomFrom(this.value)" class="w-full h-10 px-2.5 rounded-lg border border-amber-300 bg-white font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">तक (To)</label>
+            <input type="date" id="rmToInput" onchange="app.setRemCustomTo(this.value)" class="w-full h-10 px-2.5 rounded-lg border border-amber-300 bg-white font-bold" />
+          </div>
+        </div>
+
+        <!-- केवल बकाया या दूध विवरण + बकाया दोनों -->
+        <div class="grid grid-cols-2 gap-1.5 bg-white p-1 rounded-xl border border-amber-200">
+          <button type="button" id="rmBtnDueOnly" onclick="app.setRemContentMode('dueOnly')" class="h-9 rounded-lg text-[11px] font-extrabold transition">💰 केवल बकाया राशि</button>
+          <button type="button" id="rmBtnBoth" onclick="app.setRemContentMode('both')" class="h-9 rounded-lg text-[11px] font-extrabold transition">🥛 दूध विवरण + बकाया</button>
+        </div>
+
+        <div>
+          <label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">📝 रिमाइंडर संदेश (नीचे दिखेगा)</label>
+          <input type="text" id="rmNoteInput" oninput="app.setRemNoteLive(this.value)" placeholder="कृपया अपनी सुविधा अनुसार बकाया राशि जमा कराने का कष्ट करें।" class="w-full h-9 px-3 rounded-lg border border-amber-300 bg-white font-semibold text-slate-800" />
+        </div>
+      </div>
+
+      <!-- लाइव HTML प्रीव्यू -->
+      <div id="remModalPreviewBox" class="bg-slate-100 p-2 rounded-xl max-h-[45vh] overflow-y-auto"></div>
+
+      <!-- शेयर / डाउनलोड / प्रिंट बटन -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+        <button type="button" onclick="app.exportActiveReminder('png')" class="h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow">🖼️ फोटो (WA)</button>
+        <button type="button" onclick="app.exportActiveReminder('pdf')" class="h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow">📄 PDF (WA)</button>
+        <button type="button" onclick="app.exportActiveReminder('text')" class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">💬 टेक्स्ट</button>
+        <button type="button" onclick="app.exportActiveReminder('pdf_download')" class="h-11 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold shadow">📥 PDF सेव</button>
+        <button type="button" onclick="app.printActiveReminder()" class="col-span-2 sm:col-span-1 h-11 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold shadow">🖨️ प्रिंट</button>
       </div>
     </div>
   </div>
@@ -813,7 +889,17 @@
         rcptFrom: monthStartISO(td),
         rcptTo: monthEndISO(td),
         rcptSearch: '',
-        rcptSort: 'date_desc' // 'date_desc' | 'date_asc' | 'amt_desc' | 'amt_asc' | 'no_desc'
+        rcptSort: 'date_desc', // 'date_desc' | 'date_asc' | 'amt_desc' | 'amt_asc' | 'no_desc'
+        // पेमेंट रिमाइंडर (फोटो व PDF)
+        remCustId: '',
+        remDateMode: 'prevMonthEnd', // 'prevMonthEnd' | 'todayTotal' | 'specificDate' | 'customRange'
+        remSpecificDate: td,
+        remFrom: monthStartISO(td),
+        remTo: td,
+        remContentMode: 'both', // 'dueOnly' | 'both'
+        remNote: 'कृपया अपनी सुविधा अनुसार बकाया राशि जमा कराने का कष्ट करें।',
+        remSearch: '',
+        remOnlyDue: true
       };
 
       let toastTimer = null;
@@ -2741,12 +2827,14 @@
         offsets.push(offset); pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map(id => id + ' 0 R').join(' ')}] /Count ${n} >>\nendobj\n`);
         for (let i = 0; i < n; i++) {
           const cv = canvases[i], pId = 3 + i * 3, imgId = pId + 1, contId = pId + 2;
-          const b64 = cv.toDataURL('image/jpeg', 0.95).split(',')[1], bin = atob(b64), jpg = new Uint8Array(bin.length);
+          // pageH null होने पर हर पेज का अनुपात अपने-आप Canvas के अनुसार सेट होगा
+          const curPageH = pageH == null ? Math.round((cv.height / Math.max(1, cv.width)) * pageW * 100) / 100 : pageH;
+          const b64 = cv.toDataURL('image/jpeg', 0.94).split(',')[1], bin = atob(b64), jpg = new Uint8Array(bin.length);
           for (let j = 0; j < bin.length; j++) jpg[j] = bin.charCodeAt(j);
-          offsets.push(offset); pushStr(`${pId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contId} 0 R >>\nendobj\n`);
+          offsets.push(offset); pushStr(`${pId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${curPageH}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contId} 0 R >>\nendobj\n`);
           offsets.push(offset); pushStr(`${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);
           pushBytes(jpg); pushStr('\nendstream\nendobj\n');
-          const stStr = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`;
+          const stStr = `q\n${pageW} 0 0 ${curPageH} 0 0 cm\n/Im0 Do\nQ\n`;
           offsets.push(offset); pushStr(`${contId} 0 obj\n<< /Length ${stStr.length} >>\nstream\n${stStr}endstream\nendobj\n`);
         }
         const xref = offset;
@@ -3727,6 +3815,7 @@
                     <button type="button" onclick="app.openPaymentModal('customer','${x.party.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[10.5px] font-extrabold">₹ जमा</button>
                     <button type="button" onclick="app.openPartyBill('customer','${x.party.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-white text-[10.5px] font-extrabold">🧾 बिल</button>
                     <button type="button" onclick="app.openCustLedgerFromReport('${x.party.id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-[10.5px] font-extrabold">📒 खाता</button>
+                    <button type="button" onclick="app.openReminderModal('${x.party.id}','all')" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[10.5px] font-extrabold">🔔 फोटो/PDF</button>
                     <button type="button" onclick="app.sendDueReminderWa('${x.party.id}',${x.total})" class="px-2.5 py-1.5 rounded-lg bg-green-600 text-white text-[10.5px] font-extrabold">💬 WA</button>
                   </div>
                 </div>`;
@@ -4197,6 +4286,7 @@
                     <span class="text-xs font-extrabold text-rose-700 mr-1">${fmtINR(x.amt)}</span>
                     <button type="button" onclick="app.openPaymentModal('customer','${x.party.id}')" class="px-2 py-1.5 rounded-lg bg-emerald-700 text-white text-[10.5px] font-extrabold">₹ जमा</button>
                     <button type="button" onclick="app.openPartyBill('customer','${x.party.id}')" class="px-2 py-1.5 rounded-lg bg-amber-500 text-white text-[10.5px] font-extrabold">🧾 बिल</button>
+                    <button type="button" onclick="app.openReminderModal('${x.party.id}','${ui.dueFilter}')" class="px-2 py-1.5 rounded-lg bg-indigo-600 text-white text-[10.5px] font-extrabold">🔔 फोटो/PDF</button>
                     <button type="button" onclick="app.sendDueReminderWa('${x.party.id}',${x.amt})" class="px-2 py-1.5 rounded-lg bg-green-600 text-white text-[10.5px] font-extrabold">💬 WA</button>
                   </div>
                 </div>
@@ -4241,14 +4331,1105 @@
           </div>`;
       }
 
+      // ==================== पेमेंट रिमाइंडर इंजन (फोटो PNG / PDF / WA टेक्स्ट / प्रिंट) ====================
+      /**
+       * Canvas पर लंबे हिन्दी/अंग्रेज़ी वाक्य को स्वतः पंक्तियों में तोड़कर लिखता है
+       */
+      function drawWrappedText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
+        const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return y;
+        let line = '';
+        let count = 0;
+        for (let i = 0; i < words.length; i++) {
+          const test = line ? `${line} ${words[i]}` : words[i];
+          if (ctx.measureText(test).width > maxW && line) {
+            ctx.fillText(line, x, y);
+            y += lineH;
+            count += 1;
+            if (count >= maxLines - 1) {
+              const rest = words.slice(i).join(' ');
+              ctx.fillText(rest, x, y, maxW);
+              return y + lineH;
+            }
+            line = words[i];
+          } else {
+            line = test;
+          }
+        }
+        if (line) { ctx.fillText(line, x, y, maxW); y += lineH; }
+        return y;
+      }
+
+      /**
+       * एक या अधिक फाइलों को Web Share API (WhatsApp सहित) से शेयर करता है या डाउनलोड करवाता है
+       */
+      async function shareOrDownloadFiles(items, title, text) {
+        if (!items || !items.length) return;
+        if (items.length === 1) {
+          return shareOrDownloadFile(items[0].blob, items[0].filename, title, text);
+        }
+        try {
+          const files = items.map(it => new File([it.blob], it.filename, { type: it.blob.type }));
+          if (navigator.canShare && navigator.canShare({ files })) {
+            await navigator.share({ files, title, text });
+            return;
+          }
+        } catch (e) { if (e && e.name === 'AbortError') return; }
+        items.forEach(it => downloadBlob(it.blob, it.filename));
+        toast(`📥 ${items.length} फोटो डाउनलोड हो गईं — अब WhatsApp में भेजें`);
+      }
+
+      /**
+       * चुनी हुई अवधि (पिछले माह तक / आज तक कुल / स्पेसिफिक दिनांक / कस्टम अवधि)
+       * के अनुसार ग्राहक के बकाया व दूध विवरण का सटीक मॉडल तैयार करता है
+       */
+      function computeReminderModel(custId, opts = {}) {
+        const c = state.customers.find(x => x.id === custId);
+        if (!c) return null;
+
+        const now = todayISO();
+        const dateMode = opts.dateMode || ui.remDateMode || 'prevMonthEnd';
+        const contentMode = opts.contentMode || ui.remContentMode || 'both';
+        const note = opts.note != null ? String(opts.note) : String(ui.remNote || '');
+        const specRaw = opts.specificDate || ui.remSpecificDate || now;
+        const cFromRaw = opts.from || ui.remFrom || monthStartISO(now);
+        const cToRaw = opts.to || ui.remTo || now;
+        const cFrom = cFromRaw > cToRaw ? cToRaw : cFromRaw;
+        const cTo = cFromRaw > cToRaw ? cFromRaw : cToRaw;
+
+        const openSigned = getOpeningSigned(c);
+        const openDate = c.openingDate || '';
+        const openBefore = d => (!openSigned ? 0 : (!openDate || openDate < d ? openSigned : 0));
+        const openOnOrBefore = d => (!openSigned ? 0 : (!openDate || openDate <= d ? openSigned : 0));
+        const openInRange = (f, t) => (!openSigned ? 0 : (openDate && openDate >= f && openDate <= t ? openSigned : 0));
+
+        const custSales = state.sales.filter(s => s.customerId === c.id);
+        const custPays = state.payments.filter(p => p.customerId === c.id);
+
+        let cutoffLabel = '';
+        let cutoffSub = '';
+        let detailFrom = '';
+        let detailTo = '';
+        let dueAmt = 0;
+        let prevBalBeforeDetail = 0;
+        let periodMilkAmt = 0;
+        let periodPaysAmt = 0;
+        let currMonthPaysAfterCutoff = 0;
+        let currMonthExcludedSales = 0;
+        let openInDetail = 0;
+        let detailSales = [];
+        let detailPays = [];
+        let afterPays = [];
+
+        if (dateMode === 'prevMonthEnd') {
+          const curStart = monthStartISO(now);
+          const prevEnd = shiftISO(curStart, -1);
+          const pm = getCustPrevMonthEndInfo(c, now);
+          dueAmt = pm.amt;
+          currMonthPaysAfterCutoff = pm.currMonthPays;
+          detailFrom = monthStartISO(prevEnd);
+          detailTo = prevEnd;
+          cutoffLabel = `पिछले माह (${fmtDateIN(prevEnd)}) तक का बकाया`;
+          cutoffSub = currMonthPaysAfterCutoff > 0
+            ? `पिछला ${fmtINR(pm.prevRawDue)} − इस माह जमा ${fmtINR(currMonthPaysAfterCutoff)}`
+            : `चालू माह की दूध बिक्री इसमें शामिल नहीं है`;
+          currMonthExcludedSales = Math.round(custSales.filter(s => s.date >= curStart).reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+
+          const sBefore = custSales.filter(s => s.date < detailFrom).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const pBefore = custPays.filter(p => p.date < detailFrom).reduce((a, b) => a + (Number(p.amount) || 0), 0);
+          prevBalBeforeDetail = Math.round((openBefore(detailFrom) + sBefore - pBefore) * 100) / 100;
+          openInDetail = openInRange(detailFrom, prevEnd);
+          detailSales = custSales.filter(s => s.date >= detailFrom && s.date <= prevEnd);
+          detailPays = custPays.filter(p => p.date >= detailFrom && p.date <= prevEnd);
+          afterPays = custPays.filter(p => p.date >= curStart);
+        } else if (dateMode === 'specificDate') {
+          const spec = specRaw;
+          cutoffLabel = `दिनांक ${fmtDateIN(spec)} तक का बकाया`;
+          cutoffSub = `${fmtDateIN(spec)} के बाद की बिक्री/जमा इसमें शामिल नहीं`;
+          const sTill = custSales.filter(s => s.date <= spec).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const pTill = custPays.filter(p => p.date <= spec).reduce((a, b) => a + (Number(p.amount) || 0), 0);
+          dueAmt = Math.round((openOnOrBefore(spec) + sTill - pTill) * 100) / 100;
+
+          detailTo = spec;
+          detailFrom = monthStartISO(spec);
+          if (!custSales.some(s => s.date >= detailFrom && s.date <= detailTo)) {
+            const latestBefore = custSales.filter(s => s.date <= spec).map(s => s.date).sort().pop();
+            if (latestBefore) detailFrom = monthStartISO(latestBefore);
+          }
+          const sBefore = custSales.filter(s => s.date < detailFrom).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const pBefore = custPays.filter(p => p.date < detailFrom).reduce((a, b) => a + (Number(p.amount) || 0), 0);
+          prevBalBeforeDetail = Math.round((openBefore(detailFrom) + sBefore - pBefore) * 100) / 100;
+          openInDetail = openInRange(detailFrom, spec);
+          detailSales = custSales.filter(s => s.date >= detailFrom && s.date <= spec);
+          detailPays = custPays.filter(p => p.date >= detailFrom && p.date <= spec);
+        } else if (dateMode === 'customRange') {
+          detailFrom = cFrom;
+          detailTo = cTo;
+          cutoffLabel = `${fmtDateIN(cFrom)} से ${fmtDateIN(cTo)} तक का हिसाब`;
+          cutoffSub = `चयनित अवधि के अंत (${fmtDateIN(cTo)}) तक शेष`;
+          const sBefore = custSales.filter(s => s.date < cFrom).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const pBefore = custPays.filter(p => p.date < cFrom).reduce((a, b) => a + (Number(p.amount) || 0), 0);
+          prevBalBeforeDetail = Math.round((openBefore(cFrom) + sBefore - pBefore) * 100) / 100;
+          openInDetail = openInRange(cFrom, cTo);
+          detailSales = custSales.filter(s => s.date >= cFrom && s.date <= cTo);
+          detailPays = custPays.filter(p => p.date >= cFrom && p.date <= cTo);
+          periodMilkAmt = Math.round(detailSales.reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+          periodPaysAmt = Math.round(detailPays.reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+          dueAmt = Math.round((prevBalBeforeDetail + openInDetail + periodMilkAmt - periodPaysAmt) * 100) / 100;
+        } else {
+          // 'todayTotal' — कुल आज तक बकाया
+          dueAmt = getCustomerBalance(c.id);
+          cutoffLabel = `आज तक (${fmtDateIN(now)}) कुल बकाया`;
+          cutoffSub = `अब तक की सभी बिक्री व जमा राशि सहित`;
+          const allDates = [...custSales.map(s => s.date), ...custPays.map(p => p.date)].filter(Boolean).sort();
+          const maxD = allDates.length && allDates[allDates.length - 1] > now ? allDates[allDates.length - 1] : now;
+          detailTo = maxD;
+          detailFrom = monthStartISO(now);
+          if (!custSales.some(s => s.date >= detailFrom && s.date <= detailTo)) {
+            const lastSale = custSales.map(s => s.date).filter(Boolean).sort().pop();
+            if (lastSale) detailFrom = monthStartISO(lastSale);
+          }
+          const sBefore = custSales.filter(s => s.date < detailFrom).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+          const pBefore = custPays.filter(p => p.date < detailFrom).reduce((a, b) => a + (Number(p.amount) || 0), 0);
+          prevBalBeforeDetail = Math.round((openBefore(detailFrom) + sBefore - pBefore) * 100) / 100;
+          openInDetail = openInRange(detailFrom, detailTo);
+          detailSales = custSales.filter(s => s.date >= detailFrom && s.date <= detailTo);
+          detailPays = custPays.filter(p => p.date >= detailFrom && p.date <= detailTo);
+        }
+
+        // तारीख-वार दूध विवरण बनाएँ
+        const dayMap = {};
+        let totMCow = 0, totMBuf = 0, totECow = 0, totEBuf = 0;
+        detailSales.forEach(s => {
+          if (!dayMap[s.date]) dayMap[s.date] = { date: s.date, mCow: 0, mBuf: 0, eCow: 0, eBuf: 0, amt: 0 };
+          const cq = Number(s.cowQty) || 0, bq = Number(s.bufQty) || 0, am = Number(s.amount) || 0;
+          if (s.shift === 'evening') { dayMap[s.date].eCow += cq; dayMap[s.date].eBuf += bq; totECow += cq; totEBuf += bq; }
+          else { dayMap[s.date].mCow += cq; dayMap[s.date].mBuf += bq; totMCow += cq; totMBuf += bq; }
+          dayMap[s.date].amt += am;
+        });
+
+        periodMilkAmt = Math.round(detailSales.reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+        periodPaysAmt = Math.round(detailPays.reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+        const totCow = Math.round((totMCow + totECow) * 100) / 100;
+        const totBuf = Math.round((totMBuf + totEBuf) * 100) / 100;
+        const totMilk = Math.round((totCow + totBuf) * 100) / 100;
+
+        // तालिका की पंक्तियाँ (पिछला शेष + ओपनिंग + दूध + जमा)
+        const rows = [];
+        if (Math.abs(prevBalBeforeDetail) > 0.01) {
+          rows.push({
+            type: prevBalBeforeDetail > 0 ? 'opening_due' : 'opening_adv',
+            date: '',
+            label: prevBalBeforeDetail > 0 ? 'पिछला बकाया' : 'पिछला एडवांस',
+            amt: prevBalBeforeDetail
+          });
+        }
+        const events = [];
+        if (Math.abs(openInDetail) > 0.01) {
+          events.push({ sortDate: c.openingDate, order: 0, type: openInDetail > 0 ? 'opening_due' : 'opening_adv', date: c.openingDate, label: `ओपनिंग बैलेंस (${fmtDateIN(c.openingDate)})`, amt: openInDetail });
+        }
+        Object.values(dayMap).forEach(d => events.push({ sortDate: d.date, order: 1, type: 'milk', ...d }));
+        [...detailPays, ...afterPays].forEach(p => events.push({
+          sortDate: p.date, order: 2, type: 'pay', date: p.date,
+          mode: p.mode || 'Cash', receiptNo: p.receiptNo || '', amt: Number(p.amount) || 0
+        }));
+        events.sort((a, b) => a.sortDate.localeCompare(b.sortDate) || a.order - b.order);
+        rows.push(...events);
+
+        return {
+          party: c, dateMode, contentMode, note: note.trim(),
+          cutoffLabel, cutoffSub, detailFrom, detailTo,
+          sOn: shiftOn(),
+          dueAmt: Math.round(dueAmt * 100) / 100,
+          prevBalBeforeDetail, openInDetail,
+          periodMilkAmt, periodPaysAmt,
+          currMonthPaysAfterCutoff: Math.round(currMonthPaysAfterCutoff * 100) / 100,
+          totalPaysShown: Math.round((periodPaysAmt + currMonthPaysAfterCutoff) * 100) / 100,
+          currMonthExcludedSales,
+          totMCow: Math.round(totMCow * 100) / 100, totMBuf: Math.round(totMBuf * 100) / 100,
+          totECow: Math.round(totECow * 100) / 100, totEBuf: Math.round(totEBuf * 100) / 100,
+          totCow, totBuf, totMilk,
+          rows
+        };
+      }
+
+      /**
+       * WhatsApp टेक्स्ट संदेश (रिमाइंडर)
+       */
+      function buildReminderWaText(rm) {
+        const s = state.settings;
+        const statusTxt = rm.dueAmt > 0.01 ? 'देय बकाया राशि' : (rm.dueAmt < -0.01 ? 'एडवांस जमा राशि' : 'हिसाब चुकता');
+        const lines = [
+          `*${s.dairyName || DEFAULT_NAME}*`,
+          `_${s.tagline || DEFAULT_TAGLINE}_`,
+          s.mobile ? `📞 ${s.mobile}` : '',
+          `━━━━━━━━━━━━━━━━`,
+          `🔔 *भुगतान स्मरण-पत्र (Payment Reminder)*`,
+          `नमस्कार *${rm.party.name}* जी,`,
+          `📅 ${rm.cutoffLabel}`,
+          rm.contentMode === 'both' ? `🥛 दूध विवरण (${fmtDateIN(rm.detailFrom)} - ${fmtDateIN(rm.detailTo)}): गाय ${fmtQty(rm.totCow)}L | भैंस ${fmtQty(rm.totBuf)}L = *${fmtQty(rm.totMilk)} L* (${fmtINR(rm.periodMilkAmt)})` : '',
+          rm.contentMode === 'both' && rm.prevBalBeforeDetail !== 0 ? `${rm.prevBalBeforeDetail > 0 ? 'पिछला बकाया' : 'पिछला एडवांस'}: ${fmtINR(Math.abs(rm.prevBalBeforeDetail))}` : '',
+          rm.contentMode === 'both' && rm.totalPaysShown > 0 ? `जमा भुगतान: − ${fmtINR(rm.totalPaysShown)}` : '',
+          rm.dateMode === 'prevMonthEnd' && rm.currMonthPaysAfterCutoff > 0 ? `इस माह प्राप्त जमा: − ${fmtINR(rm.currMonthPaysAfterCutoff)}` : '',
+          `━━━━━━━━━━━━━━━━`,
+          `*${statusTxt}: ${fmtINR(Math.abs(rm.dueAmt))}*`,
+          rm.dateMode === 'prevMonthEnd' && rm.currMonthExcludedSales > 0 ? `_(नोट: चालू माह की बिक्री ${fmtINR(rm.currMonthExcludedSales)} इसमें शामिल नहीं है)_` : '',
+          rm.note ? `\n${rm.note}` : '',
+          s.upiId ? `\n💳 *UPI ID:* \`${s.upiId}\`` : '',
+          s.qrEnabled && s.qrDataUrl ? `(${getQrCaption()})` : '',
+          `धन्यवाद! 🙏`
+        ];
+        return lines.filter(Boolean).join('\n');
+      }
+
+      /**
+       * मोडल व प्रिंट के लिए HTML पेमेंट रिमाइंडर प्रीव्यू बनाता है
+       */
+      function buildReminderHtmlPreview(rm) {
+        const s = state.settings;
+        const dairyName = s.dairyName || DEFAULT_NAME;
+        const tagline = s.tagline || DEFAULT_TAGLINE;
+        const isDue = rm.dueAmt > 0.01;
+        const isAdv = rm.dueAmt < -0.01;
+        const statusTitle = isDue ? 'देय बकाया राशि' : (isAdv ? 'एडवांस जमा राशि' : 'हिसाब चुकता');
+        const showQr = Boolean(s.qrEnabled && s.qrDataUrl);
+        const showUpi = Boolean(s.upiId || showQr);
+        const qrCap = getQrCaption();
+        const colSpanMid = rm.sOn ? 5 : 3;
+
+        const detailTableHtml = rm.contentMode === 'both' ? `
+          <div class="mt-2">
+            <div class="text-[11px] font-extrabold text-emerald-950 mb-1">🥛 दूध व भुगतान विवरण (${fmtDateIN(rm.detailFrom)} से ${fmtDateIN(rm.detailTo)})</div>
+            <table class="bill-grid-table">
+              ${rm.sOn ? `
+                <thead>
+                  <tr><th rowspan="2" style="width:14%;">तारीख</th><th colspan="2" class="shift-morn">सुबह</th><th colspan="2" class="shift-even">शाम</th><th rowspan="2" style="width:13%;">कुल</th><th rowspan="2" style="width:16%;">राशि (₹)</th></tr>
+                  <tr><th class="sub-type-morn">गाय</th><th class="sub-type-morn">भैंस</th><th class="sub-type-even">गाय</th><th class="sub-type-even">भैंस</th></tr>
+                </thead>` : `
+                <thead>
+                  <tr><th style="width:18%;">तारीख</th><th class="sub-type-morn" style="width:18%;">🐄 गाय (L)</th><th class="sub-type-even" style="width:18%;">🐃 भैंस (L)</th><th style="width:19%;">कुल दूध</th><th style="width:27%;">राशि (₹)</th></tr>
+                </thead>`}
+              <tbody>
+                ${rm.rows.length ? rm.rows.map(r => {
+                  if (r.type === 'opening_due' || r.type === 'opening_adv') {
+                    return `<tr class="${r.type === 'opening_due' ? 'row-opening-due' : 'row-opening-adv'}"><td>${r.date ? fmtDateIN(r.date) : '-'}</td><td colspan="${colSpanMid}" style="text-align:left;padding-left:6px;">${esc(r.label)}</td><td>${r.amt < 0 ? '- ' + fmtINR(Math.abs(r.amt)) : fmtINR(r.amt)}</td></tr>`;
+                  }
+                  if (r.type === 'pay') {
+                    return `<tr class="row-pay"><td>${fmtDateIN(r.date)}</td><td colspan="${colSpanMid}" style="text-align:left;padding-left:6px;">जमा (${esc(r.mode)})${r.receiptNo ? ' [' + esc(r.receiptNo) + ']' : ''}</td><td>- ${fmtINR(r.amt)}</td></tr>`;
+                  }
+                  const dTot = Math.round((r.mCow + r.mBuf + r.eCow + r.eBuf) * 100) / 100;
+                  if (rm.sOn) {
+                    return `<tr><td><b>${fmtDateIN(r.date)}</b></td><td class="cell-morn">${r.mCow > 0 ? fmtQty(r.mCow) : ''}</td><td class="cell-morn">${r.mBuf > 0 ? fmtQty(r.mBuf) : ''}</td><td class="cell-even">${r.eCow > 0 ? fmtQty(r.eCow) : ''}</td><td class="cell-even">${r.eBuf > 0 ? fmtQty(r.eBuf) : ''}</td><td><b>${fmtQty(dTot)}</b></td><td><b>${fmtINR(r.amt)}</b></td></tr>`;
+                  }
+                  const dc = Math.round((r.mCow + r.eCow) * 100) / 100, db = Math.round((r.mBuf + r.eBuf) * 100) / 100;
+                  return `<tr><td><b>${fmtDateIN(r.date)}</b></td><td class="cell-morn">${dc > 0 ? fmtQty(dc) : ''}</td><td class="cell-even">${db > 0 ? fmtQty(db) : ''}</td><td><b>${fmtQty(dTot)}</b></td><td><b>${fmtINR(r.amt)}</b></td></tr>`;
+                }).join('') : `<tr><td colspan="${rm.sOn ? 7 : 5}" class="py-3 text-slate-400 font-bold">इस अवधि में कोई दूध एंट्री नहीं</td></tr>`}
+              </tbody>
+              ${rm.sOn
+                ? `<tfoot><tr><td>कुल योग</td><td>${fmtQty(rm.totMCow)}</td><td>${fmtQty(rm.totMBuf)}</td><td>${fmtQty(rm.totECow)}</td><td>${fmtQty(rm.totEBuf)}</td><td>${fmtQty(rm.totMilk)} L</td><td>${fmtINR(rm.dueAmt)}</td></tr></tfoot>`
+                : `<tfoot><tr><td>कुल योग</td><td>${fmtQty(rm.totCow)}</td><td>${fmtQty(rm.totBuf)}</td><td>${fmtQty(rm.totMilk)} L</td><td>${fmtINR(rm.dueAmt)}</td></tr></tfoot>`}
+            </table>
+          </div>` : '';
+
+        return `
+          <div id="activeReminderSheet" class="html-bill-sheet border-2 border-amber-500 space-y-2.5">
+            <div class="bill-print-header rounded-xl bg-gradient-to-r from-emerald-900 to-teal-700 text-white p-3 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="w-11 h-11 rounded-lg bg-white object-cover shrink-0" alt="Logo" />` : `<div class="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center text-xl shrink-0">🥛</div>`}
+                <div class="min-w-0">
+                  <div class="text-sm sm:text-base font-extrabold leading-tight truncate">${esc(dairyName)}</div>
+                  <div class="text-[10.5px] text-amber-200 font-semibold truncate">${esc(tagline)}</div>
+                  ${s.mobile ? `<div class="text-[10px] text-emerald-100 font-bold">📞 ${esc(s.mobile)}${s.address ? ' • ' + esc(s.address) : ''}</div>` : ''}
+                </div>
+              </div>
+              <div class="bill-print-badge px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-right shrink-0">
+                <div class="text-[11px] font-extrabold">🔔 पेमेंट रिमाइंडर</div>
+                <div class="text-[10px] font-bold">${fmtDateIN(todayISO())}</div>
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-[10px] font-extrabold text-amber-800">प्रिय ग्राहक</div>
+                <div class="text-base font-extrabold text-slate-900">${esc(rm.party.name)}</div>
+                ${rm.party.mobile ? `<div class="text-[10.5px] font-semibold text-slate-600">📞 ${esc(rm.party.mobile)}${rm.party.address ? ' • ' + esc(rm.party.address) : ''}</div>` : ''}
+              </div>
+              <div class="text-right">
+                <span class="inline-block px-2 py-0.5 rounded-full bg-white border border-amber-300 text-[10px] font-extrabold text-amber-950">${esc(rm.cutoffLabel)}</span>
+                <div class="text-[10px] font-semibold text-slate-600 mt-0.5">${esc(rm.cutoffSub)}</div>
+              </div>
+            </div>
+
+            <div class="rounded-xl ${isDue ? 'bg-rose-50 border-rose-400' : 'bg-emerald-50 border-emerald-400'} border-2 p-3 text-center">
+              <div class="text-[11px] font-extrabold ${isDue ? 'text-rose-800' : 'text-emerald-800'}">${statusTitle}</div>
+              <div class="text-2xl sm:text-3xl font-extrabold ${isDue ? 'text-rose-700' : 'text-emerald-800'}">${fmtINR(Math.abs(rm.dueAmt))}</div>
+              ${rm.dateMode === 'prevMonthEnd' && rm.currMonthExcludedSales > 0 ? `<div class="text-[10px] font-bold text-slate-600 mt-1">नोट: चालू माह की बिक्री (${fmtINR(rm.currMonthExcludedSales)}) इसमें शामिल नहीं है।</div>` : ''}
+            </div>
+
+            ${rm.contentMode === 'dueOnly' && (rm.dateMode === 'prevMonthEnd' || rm.dateMode === 'customRange') ? `
+              <div class="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+                <div class="rounded-lg bg-slate-50 border border-slate-200 p-1.5"><div class="text-[9.5px] font-bold text-slate-500">पिछला शेष</div><div class="font-extrabold">${fmtINR(rm.prevBalBeforeDetail)}</div></div>
+                <div class="rounded-lg bg-sky-50 border border-sky-200 p-1.5"><div class="text-[9.5px] font-bold text-sky-700">दूध राशि</div><div class="font-extrabold text-sky-900">${fmtINR(rm.periodMilkAmt)}</div></div>
+                <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-1.5"><div class="text-[9.5px] font-bold text-emerald-700">जमा भुगतान</div><div class="font-extrabold text-emerald-800">− ${fmtINR(rm.totalPaysShown)}</div></div>
+              </div>` : ''}
+
+            ${detailTableHtml}
+
+            ${rm.note ? `<div id="remSheetNoteText" class="rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2 text-center text-xs font-bold text-amber-950">🙏 ${esc(rm.note)}</div>` : `<div id="remSheetNoteText" class="hidden"></div>`}
+
+            ${showUpi ? `
+              <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-300 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-1 min-w-0 flex-1">
+                  <div class="text-[11px] font-extrabold text-emerald-950">💳 ऑनलाइन भुगतान विवरण (UPI)</div>
+                  ${s.upiId ? `<div class="text-xs font-mono font-extrabold text-slate-900 break-all">UPI ID: ${esc(s.upiId)}</div>` : ''}
+                  ${(showQr && qrCap) ? `<div class="text-[10.5px] font-bold text-emerald-800">${esc(qrCap)}</div>` : ''}
+                </div>
+                ${showQr ? `
+                  <div class="text-center shrink-0 mx-auto sm:mx-0">
+                    <div class="w-24 h-24 p-1 bg-white border border-emerald-400 rounded-lg mx-auto">
+                      <img src="${s.qrDataUrl}" class="w-full h-full object-contain" alt="Payment QR" />
+                    </div>
+                  </div>` : ''}
+              </div>` : ''}
+
+            <div class="pt-1 border-t border-slate-200 flex flex-wrap justify-between items-center text-[10px] font-bold text-slate-500">
+              <span>${esc(dairyName)} — ${esc(tagline)}</span>
+              ${s.mobile ? `<span>📞 ${esc(s.mobile)}</span>` : ''}
+            </div>
+          </div>`;
+      }
+
+      /**
+       * HD Canvas पेमेंट रिमाइंडर जनरेटर (केवल बकाया -> कॉम्पैक्ट कार्ड | विवरण सहित -> A4 पेज)
+       */
+      async function buildReminderCanvases(rm) {
+        const s = state.settings;
+        const dairyName = s.dairyName || DEFAULT_NAME;
+        const tagline = s.tagline || DEFAULT_TAGLINE;
+        const logoImg = await getLogoImage();
+        const qrImg = s.qrEnabled ? await getQrImage() : null;
+        const showUpi = Boolean(s.upiId) || Boolean(qrImg);
+        const qrCap = getQrCaption();
+        const isDue = rm.dueAmt > 0.01;
+        const statusTitle = isDue ? 'देय बकाया राशि' : (rm.dueAmt < -0.01 ? 'एडवांस जमा राशि' : 'हिसाब चुकता');
+
+        // ---- मोड 1: केवल बकाया राशि (WhatsApp के लिए साफ कॉम्पैक्ट कार्ड) ----
+        if (rm.contentMode === 'dueOnly') {
+          const SCALE = 1.6, W = 960;
+          const showBreakdown = rm.dateMode === 'prevMonthEnd' || rm.dateMode === 'customRange';
+          const noteH = rm.note ? 78 : 0;
+          const upiH = showUpi ? (qrImg ? 186 : 86) : 0;
+          const brkH = showBreakdown ? 94 : 0;
+          const H = 560 + brkH + noteH + upiH;
+          const c = document.createElement('canvas'); c.width = Math.round(W * SCALE); c.height = Math.round(H * SCALE);
+          const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+          rRect(ctx, 20, 20, W - 40, H - 40, 22); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 4; ctx.stroke();
+
+          const grad = ctx.createLinearGradient(34, 34, W - 34, 152);
+          grad.addColorStop(0, '#064e3b'); grad.addColorStop(1, '#0f766e');
+          rRect(ctx, 34, 34, W - 68, 122, 16); ctx.fillStyle = grad; ctx.fill();
+          let tx = 58;
+          if (logoImg) {
+            rRect(ctx, 54, 53, 84, 84, 12); ctx.fillStyle = '#fff'; ctx.fill();
+            ctx.save(); rRect(ctx, 54, 53, 84, 84, 12); ctx.clip(); ctx.drawImage(logoImg, 54, 53, 84, 84); ctx.restore();
+            tx = 154;
+          }
+          ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '800 28px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(dairyName, tx, 86, W - tx - 260);
+          ctx.fillStyle = '#fde68a'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(tagline, tx, 114, W - tx - 260);
+          if (s.mobile) { ctx.fillStyle = '#d1fae5'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText('📞 ' + s.mobile, tx, 140); }
+
+          rRect(ctx, W - 262, 56, 206, 76, 12); ctx.fillStyle = '#fbbf24'; ctx.fill();
+          ctx.textAlign = 'center'; ctx.fillStyle = '#0f172a'; ctx.font = '800 19px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('🔔 पेमेंट रिमाइंडर', W - 159, 89);
+          ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(fmtDateIN(todayISO()), W - 159, 117);
+
+          let y = 178;
+          rRect(ctx, 42, y, W - 84, 108, 14); ctx.fillStyle = '#fffbeb'; ctx.fill(); ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.textAlign = 'left'; ctx.fillStyle = '#92400e'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('प्रिय ग्राहक', 64, y + 30);
+          ctx.fillStyle = '#0f172a'; ctx.font = '800 28px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(rm.party.name, 64, y + 66, 460);
+          if (rm.party.mobile) { ctx.fillStyle = '#475569'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText('📞 ' + rm.party.mobile + (rm.party.address ? ' • ' + rm.party.address : ''), 64, y + 92, 460); }
+
+          ctx.textAlign = 'right'; ctx.fillStyle = '#78350f'; ctx.font = '800 16px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(rm.cutoffLabel, W - 64, y + 48, 370);
+          ctx.fillStyle = '#64748b'; ctx.font = '600 14px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(rm.cutoffSub, W - 64, y + 76, 370);
+          y += 128;
+
+          // मुख्य बकाया राशि बॉक्स
+          rRect(ctx, 42, y, W - 84, 154, 16);
+          ctx.fillStyle = isDue ? '#fff1f2' : '#ecfdf5'; ctx.fill();
+          ctx.strokeStyle = isDue ? '#f43f5e' : '#10b981'; ctx.lineWidth = 3.5; ctx.stroke();
+          ctx.textAlign = 'center'; ctx.fillStyle = isDue ? '#9f1239' : '#065f46'; ctx.font = '800 22px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(statusTitle, W / 2, y + 44);
+          ctx.fillStyle = isDue ? '#be123c' : '#047857'; ctx.font = '800 58px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(fmtINR(Math.abs(rm.dueAmt)), W / 2, y + 108);
+          if (rm.dateMode === 'prevMonthEnd' && rm.currMonthExcludedSales > 0) {
+            ctx.fillStyle = '#475569'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(`(नोट: चालू माह की बिक्री ${fmtINR(rm.currMonthExcludedSales)} इसमें शामिल नहीं है)`, W / 2, y + 138);
+          }
+          y += 172;
+
+          if (showBreakdown) {
+            const cols = [
+              { t: 'पिछला शेष', v: fmtINR(rm.prevBalBeforeDetail), bg: '#f8fafc', c: '#0f172a' },
+              { t: 'दूध राशि', v: fmtINR(rm.periodMilkAmt), bg: '#f0f9ff', c: '#0369a1' },
+              { t: 'जमा भुगतान', v: '− ' + fmtINR(rm.totalPaysShown), bg: '#ecfdf5', c: '#047857' }
+            ];
+            const bw = (W - 84 - 24) / 3;
+            cols.forEach((b, i) => {
+              const bx = 42 + i * (bw + 12);
+              rRect(ctx, bx, y, bw, 76, 12); ctx.fillStyle = b.bg; ctx.fill(); ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5; ctx.stroke();
+              ctx.textAlign = 'center'; ctx.fillStyle = '#64748b'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(b.t, bx + bw / 2, y + 29);
+              ctx.fillStyle = b.c; ctx.font = '800 24px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(b.v, bx + bw / 2, y + 60);
+            });
+            y += brkH;
+          }
+
+          if (rm.note) {
+            rRect(ctx, 42, y, W - 84, 62, 12); ctx.fillStyle = '#fffbeb'; ctx.fill(); ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.textAlign = 'center'; ctx.fillStyle = '#78350f'; ctx.font = '700 18px "Noto Sans Devanagari", Inter, sans-serif';
+            drawWrappedText(ctx, '🙏 ' + rm.note, W / 2, y + 28, W - 120, 24, 2);
+            y += noteH;
+          }
+
+          if (showUpi) {
+            const boxH = qrImg ? 166 : 68;
+            rRect(ctx, 42, y, W - 84, boxH, 14); ctx.fillStyle = '#ecfdf5'; ctx.fill(); ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.textAlign = 'left'; ctx.fillStyle = '#064e3b'; ctx.font = '800 20px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText('💳 ऑनलाइन भुगतान विवरण (UPI)', 66, y + (qrImg ? 44 : 28));
+            if (s.upiId) {
+              ctx.fillStyle = '#0f172a'; ctx.font = '800 21px monospace';
+              ctx.fillText('UPI ID: ' + s.upiId, 66, y + (qrImg ? 82 : 54), qrImg ? (W - 290) : (W - 132));
+            }
+            if (qrImg) {
+              if (qrCap) {
+                ctx.fillStyle = '#065f46'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
+                ctx.fillText(qrCap, 66, y + (s.upiId ? 118 : 88), W - 290);
+              }
+              const qS = 128, qX = W - 42 - qS - 20, qY = y + 19;
+              rRect(ctx, qX - 5, qY - 5, qS + 10, qS + 10, 10); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.5; ctx.stroke();
+              ctx.drawImage(qrImg, qX, qY, qS, qS);
+            }
+          }
+
+          ctx.textAlign = 'center'; ctx.fillStyle = '#64748b'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(`धन्यवाद! — ${dairyName} • ${tagline}`, W / 2, H - 38, W - 90);
+          return [c];
+        }
+
+        // ---- मोड 2: दूध का विवरण + बकाया राशि दोनों (A4 मल्टी-पेज सुरक्षित) ----
+        const SCALE = 1.5, W = 1240, H = 1754;
+        const allRows = rm.rows.length ? rm.rows : [{ type: 'empty' }];
+        const rowsPerFirst = 26;
+        const rowsPerNext = 34;
+        const pages = [];
+        let cursor = 0;
+        while (cursor < allRows.length) {
+          const cap = pages.length === 0 ? rowsPerFirst : rowsPerNext;
+          pages.push(allRows.slice(cursor, cursor + cap));
+          cursor += cap;
+        }
+        const totalPages = pages.length;
+        const outCanvases = [];
+
+        for (let pi = 0; pi < totalPages; pi++) {
+          const isFirst = pi === 0;
+          const isLast = pi === totalPages - 1;
+          const pRows = pages[pi];
+          const c = document.createElement('canvas'); c.width = Math.round(W * SCALE); c.height = Math.round(H * SCALE);
+          const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+
+          const grad = ctx.createLinearGradient(40, 32, W - 40, 146);
+          grad.addColorStop(0, '#064e3b'); grad.addColorStop(1, '#0f766e');
+          rRect(ctx, 40, 32, W - 80, isFirst ? 114 : 78, 16); ctx.fillStyle = grad; ctx.fill();
+          let textX = 64;
+          if (isFirst && logoImg) {
+            rRect(ctx, 56, 46, 84, 84, 12); ctx.fillStyle = '#fff'; ctx.fill();
+            ctx.save(); rRect(ctx, 56, 46, 84, 84, 12); ctx.clip(); ctx.drawImage(logoImg, 56, 46, 84, 84); ctx.restore();
+            textX = 156;
+          }
+          ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = `800 ${isFirst ? 30 : 24}px "Noto Sans Devanagari", Inter, sans-serif`;
+          ctx.fillText(dairyName, textX, isFirst ? 80 : 79, W - textX - 300);
+          if (isFirst) {
+            ctx.fillStyle = '#fde68a'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(tagline, textX, 108, W - textX - 300);
+            if (s.mobile || s.address) { ctx.fillStyle = '#d1fae5'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(`${s.mobile ? '📞 ' + s.mobile : ''} ${s.address ? '• ' + s.address : ''}`.trim(), textX, 132, W - textX - 300); }
+          }
+          rRect(ctx, W - 285, isFirst ? 50 : 45, 225, isFirst ? 76 : 52, 12); ctx.fillStyle = '#fbbf24'; ctx.fill();
+          ctx.textAlign = 'center'; ctx.fillStyle = '#0f172a'; ctx.font = '800 19px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('🔔 पेमेंट रिमाइंडर', W - 172, isFirst ? 83 : 78);
+          if (isFirst) { ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(fmtDateIN(todayISO()), W - 172, 110); }
+
+          let y = isFirst ? 160 : 126;
+          if (isFirst) {
+            rRect(ctx, 40, y, W - 80, 72, 12); ctx.fillStyle = '#fffbeb'; ctx.fill(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.textAlign = 'left'; ctx.fillStyle = '#92400e'; ctx.font = '800 14px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText('प्रिय ग्राहक', 58, y + 23);
+            ctx.fillStyle = '#0f172a'; ctx.font = '800 25px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(rm.party.name, 58, y + 54, 540);
+            ctx.textAlign = 'right'; ctx.fillStyle = '#78350f'; ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(rm.cutoffLabel, W - 58, y + 32, 520);
+            ctx.fillStyle = '#475569'; ctx.font = '600 14px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(rm.cutoffSub, W - 58, y + 56, 520);
+            y += 84;
+
+            rRect(ctx, 40, y, W - 80, 82, 12);
+            ctx.fillStyle = isDue ? '#fff1f2' : '#ecfdf5'; ctx.fill();
+            ctx.strokeStyle = isDue ? '#f43f5e' : '#10b981'; ctx.lineWidth = 3; ctx.stroke();
+            ctx.textAlign = 'left'; ctx.fillStyle = isDue ? '#9f1239' : '#065f46'; ctx.font = '800 20px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(statusTitle, 64, y + 40);
+            ctx.fillStyle = '#475569'; ctx.font = '700 14px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(`विवरण: ${fmtDateIN(rm.detailFrom)} से ${fmtDateIN(rm.detailTo)} • कुल दूध: ${fmtQty(rm.totMilk)} L`, 64, y + 66);
+            ctx.textAlign = 'right'; ctx.fillStyle = isDue ? '#be123c' : '#047857'; ctx.font = '800 40px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(fmtINR(Math.abs(rm.dueAmt)), W - 64, y + 56);
+            y += 98;
+          }
+
+          // दूध विवरण तालिका
+          const tx = 40, tw = W - 80;
+          const cols = rm.sOn ? [160, 165, 165, 165, 165, 160, 180] : [220, 220, 220, 240, 260];
+          const colX = [tx]; cols.forEach(w => colX.push(colX[colX.length - 1] + w));
+
+          if (rm.sOn) {
+            const h1 = 28, h2 = 28, totH = h1 + h2;
+            ctx.fillStyle = '#064e3b'; ctx.fillRect(tx, y, tw, totH);
+            ctx.fillStyle = '#b45309'; ctx.fillRect(colX[1], y, cols[1] + cols[2], h1);
+            ctx.fillStyle = '#3730a3'; ctx.fillRect(colX[3], y, cols[3] + cols[4], h1);
+            ctx.fillStyle = '#fef3c7'; ctx.fillRect(colX[1], y + h1, cols[1] + cols[2], h2);
+            ctx.fillStyle = '#e0e7ff'; ctx.fillRect(colX[3], y + h1, cols[3] + cols[4], h2);
+            ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2; ctx.strokeRect(tx, y, tw, totH);
+            [colX[1], colX[3], colX[5], colX[6]].forEach(x => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + totH); ctx.stroke(); });
+            ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText('तारीख', colX[0] + cols[0] / 2, y + 34);
+            ctx.fillText('सुबह', colX[1] + (cols[1] + cols[2]) / 2, y + 20);
+            ctx.fillText('शाम', colX[3] + (cols[3] + cols[4]) / 2, y + 20);
+            ctx.fillText('कुल दूध', colX[5] + cols[5] / 2, y + 34);
+            ctx.fillText('राशि (₹)', colX[6] + cols[6] / 2, y + 34);
+            ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillStyle = '#92400e'; ctx.fillText('गाय', colX[1] + cols[1] / 2, y + h1 + 19); ctx.fillText('भैंस', colX[2] + cols[2] / 2, y + h1 + 19);
+            ctx.fillStyle = '#312e81'; ctx.fillText('गाय', colX[3] + cols[3] / 2, y + h1 + 19); ctx.fillText('भैंस', colX[4] + cols[4] / 2, y + h1 + 19);
+            y += totH;
+          } else {
+            const hh = 44; ctx.fillStyle = '#064e3b'; ctx.fillRect(tx, y, tw, hh);
+            ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2; ctx.strokeRect(tx, y, tw, hh);
+            ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif';
+            ['तारीख', 'गाय (L)', 'भैंस (L)', 'कुल दूध', 'राशि (₹)'].forEach((lbl, i) => ctx.fillText(lbl, colX[i] + cols[i] / 2, y + 29));
+            y += hh;
+          }
+
+          const rh = 34; const lastIdx = cols.length - 1;
+          pRows.forEach((r, idx) => {
+            if (r.type === 'empty') {
+              ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(tx, y, tw, 48);
+              ctx.textAlign = 'center'; ctx.fillStyle = '#64748b'; ctx.font = '700 18px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText('इस अवधि में कोई दूध एंट्री नहीं है।', W / 2, y + 30); y += 48; return;
+            }
+            if (r.type === 'opening_due' || r.type === 'opening_adv') {
+              ctx.fillStyle = r.type === 'opening_due' ? '#fff7ed' : '#ecfdf5'; ctx.fillRect(tx, y, tw, rh);
+              ctx.strokeStyle = '#94a3b8'; ctx.strokeRect(tx, y, tw, rh);
+              ctx.fillStyle = r.type === 'opening_due' ? '#9a3412' : '#065f46'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.textAlign = 'center'; ctx.fillText(r.date ? fmtDateIN(r.date) : '-', colX[0] + cols[0] / 2, y + 23);
+              ctx.textAlign = 'left'; ctx.fillText(r.label, colX[1] + 12, y + 23);
+              ctx.textAlign = 'center'; ctx.fillText(r.amt < 0 ? '- ' + fmtINR(Math.abs(r.amt)) : fmtINR(r.amt), colX[lastIdx] + cols[lastIdx] / 2, y + 23);
+            } else if (r.type === 'pay') {
+              ctx.fillStyle = '#dcfce7'; ctx.fillRect(tx, y, tw, rh);
+              ctx.strokeStyle = '#94a3b8'; ctx.strokeRect(tx, y, tw, rh);
+              ctx.fillStyle = '#166534'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.textAlign = 'center'; ctx.fillText(fmtDateIN(r.date), colX[0] + cols[0] / 2, y + 23);
+              ctx.textAlign = 'left'; ctx.fillText(`जमा राशि (${r.mode})${r.receiptNo ? ' [' + r.receiptNo + ']' : ''}`, colX[1] + 12, y + 23);
+              ctx.textAlign = 'center'; ctx.fillText('- ' + fmtINR(r.amt), colX[lastIdx] + cols[lastIdx] / 2, y + 23);
+            } else {
+              ctx.fillStyle = idx % 2 === 1 ? '#f8fafc' : '#fff'; ctx.fillRect(tx, y, tw, rh);
+              if (rm.sOn) { ctx.fillStyle = '#fffbeb'; ctx.fillRect(colX[1], y, cols[1] + cols[2], rh); ctx.fillStyle = '#eef2ff'; ctx.fillRect(colX[3], y, cols[3] + cols[4], rh); }
+              else { ctx.fillStyle = '#fffbeb'; ctx.fillRect(colX[1], y, cols[1], rh); ctx.fillStyle = '#eef2ff'; ctx.fillRect(colX[2], y, cols[2], rh); }
+              ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(tx, y, tw, rh);
+              for (let k = 1; k < cols.length; k++) { ctx.beginPath(); ctx.moveTo(colX[k], y); ctx.lineTo(colX[k], y + rh); ctx.stroke(); }
+              const dTot = Math.round((r.mCow + r.mBuf + r.eCow + r.eBuf) * 100) / 100;
+              ctx.textAlign = 'center'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillStyle = '#0f172a'; ctx.fillText(fmtDateIN(r.date), colX[0] + cols[0] / 2, y + 23);
+              if (rm.sOn) {
+                ctx.fillStyle = '#92400e'; if (r.mCow > 0) ctx.fillText(fmtQty(r.mCow), colX[1] + cols[1] / 2, y + 23); if (r.mBuf > 0) ctx.fillText(fmtQty(r.mBuf), colX[2] + cols[2] / 2, y + 23);
+                ctx.fillStyle = '#312e81'; if (r.eCow > 0) ctx.fillText(fmtQty(r.eCow), colX[3] + cols[3] / 2, y + 23); if (r.eBuf > 0) ctx.fillText(fmtQty(r.eBuf), colX[4] + cols[4] / 2, y + 23);
+                ctx.fillStyle = '#0f172a'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+                ctx.fillText(fmtQty(dTot), colX[5] + cols[5] / 2, y + 23); ctx.fillText(fmtINR(r.amt), colX[6] + cols[6] / 2, y + 23);
+              } else {
+                const dc = Math.round((r.mCow + r.eCow) * 100) / 100, db = Math.round((r.mBuf + r.eBuf) * 100) / 100;
+                ctx.fillStyle = '#92400e'; if (dc > 0) ctx.fillText(fmtQty(dc), colX[1] + cols[1] / 2, y + 23);
+                ctx.fillStyle = '#312e81'; if (db > 0) ctx.fillText(fmtQty(db), colX[2] + cols[2] / 2, y + 23);
+                ctx.fillStyle = '#0f172a'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+                ctx.fillText(fmtQty(dTot), colX[3] + cols[3] / 2, y + 23); ctx.fillText(fmtINR(r.amt), colX[4] + cols[4] / 2, y + 23);
+              }
+            }
+            y += rh;
+          });
+
+          if (isLast) {
+            ctx.fillStyle = '#064e3b'; ctx.fillRect(tx, y, tw, 42);
+            ctx.fillStyle = '#fff'; ctx.font = '800 16px "Noto Sans Devanagari", Inter, sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('कुल योग', colX[0] + cols[0] / 2, y + 27);
+            if (rm.sOn) {
+              ctx.fillText(fmtQty(rm.totMCow), colX[1] + cols[1] / 2, y + 27); ctx.fillText(fmtQty(rm.totMBuf), colX[2] + cols[2] / 2, y + 27);
+              ctx.fillText(fmtQty(rm.totECow), colX[3] + cols[3] / 2, y + 27); ctx.fillText(fmtQty(rm.totEBuf), colX[4] + cols[4] / 2, y + 27);
+              ctx.fillText(fmtQty(rm.totMilk) + ' L', colX[5] + cols[5] / 2, y + 27); ctx.fillText(fmtINR(rm.dueAmt), colX[6] + cols[6] / 2, y + 27);
+            } else {
+              ctx.fillText(fmtQty(rm.totCow), colX[1] + cols[1] / 2, y + 27); ctx.fillText(fmtQty(rm.totBuf), colX[2] + cols[2] / 2, y + 27);
+              ctx.fillText(fmtQty(rm.totMilk) + ' L', colX[3] + cols[3] / 2, y + 27); ctx.fillText(fmtINR(rm.dueAmt), colX[4] + cols[4] / 2, y + 27);
+            }
+            y += 56;
+            if (rm.dateMode === 'prevMonthEnd' && rm.currMonthExcludedSales > 0) {
+              ctx.textAlign = 'left'; ctx.fillStyle = '#475569'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(`ℹ️ नोट: चालू माह की बिक्री (${fmtINR(rm.currMonthExcludedSales)}) उपरोक्त देय बकाया में शामिल नहीं है।`, tx, y + 18);
+              y += 30;
+            }
+            if (rm.note && y < H - 220) {
+              rRect(ctx, tx, y, tw, 54, 10); ctx.fillStyle = '#fffbeb'; ctx.fill(); ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 1.5; ctx.stroke();
+              ctx.textAlign = 'center'; ctx.fillStyle = '#78350f'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
+              drawWrappedText(ctx, '🙏 ' + rm.note, W / 2, y + 32, tw - 40, 22, 2);
+              y += 68;
+            }
+            if (showUpi && y < H - 150) {
+              const boxH = qrImg ? 140 : 62;
+              rRect(ctx, tx, y, tw, boxH, 12); ctx.fillStyle = '#ecfdf5'; ctx.fill(); ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 2; ctx.stroke();
+              ctx.textAlign = 'left'; ctx.fillStyle = '#064e3b'; ctx.font = '800 18px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText('💳 ऑनलाइन भुगतान विवरण (UPI)', tx + 22, y + (qrImg ? 40 : 28));
+              if (s.upiId) { ctx.fillStyle = '#0f172a'; ctx.font = '800 19px monospace'; ctx.fillText('UPI ID: ' + s.upiId, tx + 22, y + (qrImg ? 74 : 52), tw - 220); }
+              if (qrImg) {
+                if (qrCap) { ctx.fillStyle = '#065f46'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(qrCap, tx + 22, y + (s.upiId ? 110 : 80), tw - 220); }
+                const qS = 108, qX = tx + tw - qS - 24, qY = y + 16;
+                rRect(ctx, qX - 4, qY - 4, qS + 8, qS + 8, 8); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.5; ctx.stroke();
+                ctx.drawImage(qrImg, qX, qY, qS, qS);
+              }
+            }
+          }
+
+          ctx.fillStyle = '#64748b'; ctx.font = '700 14px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.textAlign = 'left'; ctx.fillText(`${dairyName} — ${tagline}`, 40, H - 28, W - 260);
+          ctx.textAlign = 'right'; ctx.fillText(`पृष्ठ ${pi + 1} / ${totalPages}`, W - 40, H - 28);
+          outCanvases.push(c);
+        }
+        return outCanvases;
+      }
+
+      /**
+       * रिमाइंडर मोडल में ड्रॉपडाउन, दिनांक विकल्प और लाइव प्रीव्यू भरता है
+       */
+      function renderReminderModal() {
+        const custSel = document.getElementById('rmCustSelect');
+        if (!custSel) return;
+        const custs = state.customers;
+        if (!custs.length) {
+          document.getElementById('remModalPreviewBox').innerHTML = `<div class="p-6 text-center text-xs font-bold text-slate-500">कृपया पहले ग्राहक जोड़ें।</div>`;
+          return;
+        }
+        if (!custs.some(c => c.id === ui.remCustId)) ui.remCustId = custs[0].id;
+        custSel.innerHTML = custs.map(c => `<option value="${c.id}" ${c.id === ui.remCustId ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+        document.getElementById('rmDateModeSelect').value = ui.remDateMode;
+        document.getElementById('rmSpecDateWrap').classList.toggle('hidden', ui.remDateMode !== 'specificDate');
+        document.getElementById('rmRangeWrap').classList.toggle('hidden', ui.remDateMode !== 'customRange');
+        document.getElementById('rmSpecDateInput').value = ui.remSpecificDate || todayISO();
+        document.getElementById('rmFromInput').value = ui.remFrom || monthStartISO(todayISO());
+        document.getElementById('rmToInput').value = ui.remTo || todayISO();
+        document.getElementById('rmNoteInput').value = ui.remNote || '';
+        document.getElementById('rmBtnDueOnly').className = 'h-9 rounded-lg text-[11px] font-extrabold transition ' + (ui.remContentMode === 'dueOnly' ? 'bg-amber-600 text-white shadow' : 'text-slate-600');
+        document.getElementById('rmBtnBoth').className = 'h-9 rounded-lg text-[11px] font-extrabold transition ' + (ui.remContentMode === 'both' ? 'bg-emerald-700 text-white shadow' : 'text-slate-600');
+
+        const rm = computeReminderModel(ui.remCustId);
+        document.getElementById('remModalPreviewBox').innerHTML = rm ? buildReminderHtmlPreview(rm) : '';
+      }
+
+      /**
+       * रिपोर्ट मेनू -> 🔔 रिमाइंडर टैब की ग्राहक सूची
+       */
+      function buildRemindersTabListHtml() {
+        const q = (ui.remSearch || '').trim().toLowerCase();
+        const items = state.customers
+          .filter(c => !q || String(c.name || '').toLowerCase().includes(q) || String(c.mobile || '').includes(q))
+          .map(c => computeReminderModel(c.id))
+          .filter(rm => rm && (!ui.remOnlyDue || rm.dueAmt > 0.01))
+          .sort((a, b) => b.dueAmt - a.dueAmt);
+
+        const totDue = Math.round(items.filter(x => x.dueAmt > 0.01).reduce((a, b) => a + b.dueAmt, 0) * 100) / 100;
+        const modeLbl = ui.remContentMode === 'dueOnly' ? 'केवल बकाया राशि' : 'दूध विवरण + बकाया';
+
+        return `
+          <div class="grid grid-cols-3 gap-2">
+            <div class="glass-card p-2.5 text-center border-amber-200 bg-amber-50/60"><div class="text-[10px] font-bold text-amber-800">ग्राहक संख्या</div><div class="text-sm sm:text-base font-extrabold text-amber-950">${items.length}</div></div>
+            <div class="glass-card p-2.5 text-center border-rose-200 bg-rose-50/60"><div class="text-[10px] font-bold text-rose-700">कुल रिमाइंडर बकाया</div><div class="text-sm sm:text-base font-extrabold text-rose-800">${fmtINR(totDue)}</div></div>
+            <div class="glass-card p-2.5 text-center border-emerald-200 bg-emerald-50/60"><div class="text-[10px] font-bold text-emerald-800">रिमाइंडर प्रकार</div><div class="text-[11px] font-extrabold text-emerald-950 mt-0.5">${modeLbl}</div></div>
+          </div>
+          <div class="space-y-2">
+            ${items.length ? items.map(rm => `
+              <div class="glass-card p-3 space-y-2 border ${rm.dueAmt > 0.01 ? 'border-amber-200 bg-amber-50/35' : 'border-emerald-200 bg-emerald-50/30'}">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${esc(rm.party.name)}</div>
+                    <div class="text-[10.5px] font-semibold text-slate-600">${esc(rm.party.mobile || '-')} • ${esc(rm.cutoffLabel)}</div>
+                    ${rm.contentMode === 'both' ? `<div class="text-[10px] font-bold text-emerald-800 mt-0.5">🥛 दूध (${fmtDateIN(rm.detailFrom)} – ${fmtDateIN(rm.detailTo)}): ${fmtQty(rm.totMilk)} L (${fmtINR(rm.periodMilkAmt)})</div>` : ''}
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-sm font-extrabold ${rm.dueAmt > 0.01 ? 'text-rose-700' : 'text-emerald-700'}">${fmtINR(Math.abs(rm.dueAmt))}</div>
+                    <div class="text-[9.5px] font-bold text-slate-500">${rm.dueAmt > 0.01 ? 'देय बकाया' : (rm.dueAmt < -0.01 ? 'एडवांस' : 'चुकता')}</div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-4 gap-1.5 pt-1 border-t border-slate-200/70">
+                  <button type="button" onclick="app.quickSendReminder('${rm.party.id}','png')" class="h-9 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10.5px] font-extrabold">🖼️ फोटो</button>
+                  <button type="button" onclick="app.quickSendReminder('${rm.party.id}','pdf')" class="h-9 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-extrabold">📄 PDF</button>
+                  <button type="button" onclick="app.quickSendReminder('${rm.party.id}','text')" class="h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-extrabold">💬 टेक्स्ट</button>
+                  <button type="button" onclick="app.openReminderModal('${rm.party.id}')" class="h-9 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[10.5px] font-extrabold">👁️ प्रीव्यू</button>
+                </div>
+              </div>`).join('') : `<div class="glass-card p-8 text-center text-xs font-bold text-slate-500">इस अवधि / फ़िल्टर में कोई ग्राहक नहीं मिला।</div>`}
+          </div>`;
+      }
+
+      /**
+       * सभी रिपोर्ट्स (बकाया, रसीदें, ग्राहक विश्लेषण) के लिए मल्टी-पेज HD A4 Canvas तालिका जनरेटर
+       */
+      async function buildTableReportCanvases({ title, subtitle, summaryCards = [], noteLine = '', columns = [], rows = [] }) {
+        const SCALE = 1.5, W = 1240, H = 1754;
+        const s = state.settings;
+        const dairyName = s.dairyName || DEFAULT_NAME;
+        const tagline = s.tagline || DEFAULT_TAGLINE;
+        const logoImg = await getLogoImage();
+        const tx = 40, tw = W - 80;
+        const rowsFirst = summaryCards.length ? 26 : 30;
+        const rowsNext = 34;
+
+        const srcRows = rows.length ? rows : [{ empty: 'इस फ़िल्टर में कोई डेटा उपलब्ध नहीं है।' }];
+        const pages = [];
+        let cursor = 0;
+        while (cursor < srcRows.length) {
+          const cap = pages.length === 0 ? rowsFirst : rowsNext;
+          pages.push(srcRows.slice(cursor, cursor + cap));
+          cursor += cap;
+        }
+        const totalPages = pages.length;
+        const colW = columns.map(col => col.w * tw);
+        const colX = [tx];
+        colW.forEach(w => colX.push(colX[colX.length - 1] + w));
+
+        const canvases = [];
+        for (let pi = 0; pi < totalPages; pi++) {
+          const isFirst = pi === 0;
+          const c = document.createElement('canvas'); c.width = Math.round(W * SCALE); c.height = Math.round(H * SCALE);
+          const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+
+          const grad = ctx.createLinearGradient(40, 32, W - 40, 140);
+          grad.addColorStop(0, '#064e3b'); grad.addColorStop(1, '#0f766e');
+          rRect(ctx, 40, 32, W - 80, isFirst ? 108 : 74, 16); ctx.fillStyle = grad; ctx.fill();
+          let hx = 64;
+          if (isFirst && logoImg) {
+            rRect(ctx, 56, 46, 80, 80, 12); ctx.fillStyle = '#fff'; ctx.fill();
+            ctx.save(); rRect(ctx, 56, 46, 80, 80, 12); ctx.clip(); ctx.drawImage(logoImg, 56, 46, 80, 80); ctx.restore();
+            hx = 152;
+          }
+          ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = `800 ${isFirst ? 28 : 22}px "Noto Sans Devanagari", Inter, sans-serif`;
+          ctx.fillText(dairyName, hx, isFirst ? 76 : 77, W - hx - 260);
+          if (isFirst) {
+            ctx.fillStyle = '#fde68a'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(tagline, hx, 102, W - hx - 260);
+            if (s.mobile) { ctx.fillStyle = '#d1fae5'; ctx.font = '700 14px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText('📞 ' + s.mobile, hx, 125); }
+          }
+          ctx.textAlign = 'right'; ctx.fillStyle = '#fde68a'; ctx.font = '800 16px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(fmtDateIN(todayISO()), W - 62, isFirst ? 82 : 77);
+
+          let y = isFirst ? 156 : 120;
+          ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '800 22px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(title, tx, y + 20, tw);
+          ctx.fillStyle = '#475569'; ctx.font = '600 14px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(subtitle, tx, y + 42, tw);
+          y += 54;
+
+          if (isFirst && summaryCards.length) {
+            const gap = 10, cw = (tw - gap * (summaryCards.length - 1)) / summaryCards.length;
+            summaryCards.forEach((cd, i) => {
+              const cx = tx + i * (cw + gap);
+              rRect(ctx, cx, y, cw, 64, 10); ctx.fillStyle = cd.bg || '#f8fafc'; ctx.fill();
+              ctx.strokeStyle = cd.bd || '#cbd5e1'; ctx.lineWidth = 1.5; ctx.stroke();
+              ctx.textAlign = 'center'; ctx.fillStyle = '#475569'; ctx.font = '700 13px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(cd.t, cx + cw / 2, y + 24, cw - 10);
+              ctx.fillStyle = cd.c || '#0f172a'; ctx.font = '800 20px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(cd.v, cx + cw / 2, y + 51, cw - 10);
+            });
+            y += 78;
+          }
+
+          if (isFirst && noteLine) {
+            ctx.textAlign = 'left'; ctx.fillStyle = '#065f46'; ctx.font = '700 13px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(noteLine, tx, y + 12, tw);
+            y += 24;
+          }
+
+          // तालिका हेडर
+          ctx.fillStyle = '#064e3b'; ctx.fillRect(tx, y, tw, 40);
+          ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2; ctx.strokeRect(tx, y, tw, 40);
+          ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+          columns.forEach((col, i) => {
+            if (i > 0) { ctx.beginPath(); ctx.moveTo(colX[i], y); ctx.lineTo(colX[i], y + 40); ctx.stroke(); }
+            ctx.fillText(col.label, colX[i] + colW[i] / 2, y + 26, colW[i] - 8);
+          });
+          y += 40;
+
+          // तालिका पंक्तियाँ
+          pages[pi].forEach((row, rIdx) => {
+            if (row.empty) {
+              ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(tx, y, tw, 50);
+              ctx.textAlign = 'center'; ctx.fillStyle = '#64748b'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(row.empty, W / 2, y + 32); y += 50; return;
+            }
+            if (row.sectionHeader) {
+              ctx.fillStyle = row.bg || '#e2e8f0'; ctx.fillRect(tx, y, tw, 36);
+              ctx.strokeStyle = '#64748b'; ctx.strokeRect(tx, y, tw, 36);
+              ctx.textAlign = 'left'; ctx.fillStyle = row.c || '#0f172a'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(row.sectionHeader, tx + 14, y + 24, tw - 28); y += 36; return;
+            }
+            const rh = 38;
+            ctx.fillStyle = rIdx % 2 === 1 ? '#f8fafc' : '#fff'; ctx.fillRect(tx, y, tw, rh);
+            ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(tx, y, tw, rh);
+            columns.forEach((col, i) => {
+              if (i > 0) { ctx.beginPath(); ctx.moveTo(colX[i], y); ctx.lineTo(colX[i], y + rh); ctx.stroke(); }
+              const cell = row.cells[i];
+              const txt = cell && typeof cell === 'object' ? String(cell.v ?? '') : String(cell ?? '');
+              ctx.fillStyle = (cell && cell.c) ? cell.c : '#0f172a';
+              ctx.font = `${(cell && cell.b) ? '800' : '600'} 14px "Noto Sans Devanagari", Inter, sans-serif`;
+              if (col.align === 'left') { ctx.textAlign = 'left'; ctx.fillText(txt, colX[i] + 8, y + 24, colW[i] - 14); }
+              else if (col.align === 'right') { ctx.textAlign = 'right'; ctx.fillText(txt, colX[i] + colW[i] - 8, y + 24, colW[i] - 14); }
+              else { ctx.textAlign = 'center'; ctx.fillText(txt, colX[i] + colW[i] / 2, y + 24, colW[i] - 8); }
+            });
+            y += rh;
+          });
+
+          ctx.fillStyle = '#64748b'; ctx.font = '700 14px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.textAlign = 'left'; ctx.fillText(`${dairyName} — ${tagline}`, tx, H - 28, tw - 180);
+          ctx.textAlign = 'right'; ctx.fillText(`पृष्ठ ${pi + 1} / ${totalPages}`, W - 40, H - 28);
+          canvases.push(c);
+        }
+        return canvases;
+      }
+
+      async function buildDuesReportCanvases() {
+        const d = computeDuesLists();
+        const rows = [];
+        rows.push({ sectionHeader: `📥 ग्राहकों से भुगतान आना बाकी है (${d.recvList.length}) — कुल ${fmtINR(d.totRecv)}`, bg: '#dcfce7', c: '#065f46' });
+        if (!d.recvList.length) rows.push({ cells: ['-', 'कोई बकाया ग्राहक नहीं', '-', '-', '-', '-'] });
+        d.recvList.forEach((x, i) => {
+          const oldVal = ui.dueFilter === 'prevMonthEnd' ? fmtINR(x.oldRem) : (ui.dueFilter === 'opening' ? (x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-') : fmtINR(x.oldRem || 0));
+          rows.push({ cells: [i + 1, { v: x.party.name, b: true }, x.party.mobile || '-', oldVal, { v: fmtINR(x.amt), b: true, c: '#be123c' }, fmtINR(x.totalBal)] });
+        });
+        rows.push({ sectionHeader: `📤 जिनको भुगतान करना है (${d.payList.length}) — कुल ${fmtINR(d.totPay)}`, bg: '#fee2e2', c: '#9f1239' });
+        if (!d.payList.length) rows.push({ cells: ['-', 'कोई देय पार्टी नहीं', '-', '-', '-', '-'] });
+        d.payList.forEach((x, i) => {
+          const tag = x.kind === 'supplier' ? 'सप्लायर' : 'उधार खर्च';
+          rows.push({ cells: [i + 1, { v: `${x.party.name} (${tag})`, b: true }, x.party.mobile || '-', x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-', { v: fmtINR(x.amt), b: true, c: '#be123c' }, fmtINR(x.totalBal)] });
+        });
+
+        const canvases = await buildTableReportCanvases({
+          title: '💰 बकाया भुगतान रिपोर्ट (लेना / देना)',
+          subtitle: `फ़िल्टर: ${d.label}`,
+          summaryCards: [
+            { t: '📥 कुल लेना', v: fmtINR(d.totRecv), bg: '#ecfdf5', bd: '#6ee7b7', c: '#065f46' },
+            { t: '📤 कुल देना', v: fmtINR(d.totPay), bg: '#fff1f2', bd: '#fda4af', c: '#be123c' },
+            { t: '⚖️ शुद्ध अंतर', v: fmtINR(d.diff), bg: '#f8fafc', bd: '#cbd5e1', c: d.diff >= 0 ? '#047857' : '#be123c' }
+          ],
+          noteLine: 'ℹ️ FIFO नियम: ग्राहक की जमा राशि पहले पुराने / ओपनिंग बकाया से घटाई गई है।',
+          columns: [
+            { label: '#', w: 0.06, align: 'center' },
+            { label: 'नाम', w: 0.32, align: 'left' },
+            { label: 'मोबाइल', w: 0.16, align: 'center' },
+            { label: 'पुराना/तारीख', w: 0.15, align: 'center' },
+            { label: 'देय बकाया', w: 0.15, align: 'right' },
+            { label: 'कुल शेष', w: 0.16, align: 'right' }
+          ],
+          rows
+        });
+        const text = `*${state.settings.dairyName || DEFAULT_NAME}*\n💰 *बकाया भुगतान रिपोर्ट (${d.label})*\n📥 कुल लेना: *${fmtINR(d.totRecv)}* (${d.recvList.length})\n📤 कुल देना: *${fmtINR(d.totPay)}* (${d.payList.length})\n⚖️ शुद्ध अंतर: *${fmtINR(d.diff)}*`;
+        return { canvases, text, fileBase: `dues_${ui.dueFilter}_${todayISO()}`, title: 'बकाया भुगतान रिपोर्ट' };
+      }
+
+      async function buildReceiptsReportCanvases() {
+        const d = computeReceiptsList();
+        const kLbl = k => (k === 'customer' ? 'ग्राहक जमा' : (k === 'supplier' ? 'सप्लायर भुगतान' : 'उधार खर्च'));
+        const rows = d.items.map((x, i) => ({
+          cells: [i + 1, { v: x.receiptNo, b: true, c: '#065f46' }, kLbl(x.kind), fmtDateIN(x.date), { v: x.partyName, b: true }, x.mode, { v: (x.kind === 'customer' ? '+' : '−') + fmtINR(x.amount), b: true, c: x.kind === 'customer' ? '#047857' : '#be123c' }]
+        }));
+        const canvases = await buildTableReportCanvases({
+          title: '🧾 जमा एवं भुगतान रसीद रजिस्टर',
+          subtitle: `अवधि: ${d.label} • कुल रसीदें: ${d.items.length}`,
+          summaryCards: [
+            { t: `ग्राहक जमा (${d.counts.customer})`, v: fmtINR(d.sums.customer), bg: '#ecfdf5', bd: '#6ee7b7', c: '#047857' },
+            { t: `सप्लायर (${d.counts.supplier})`, v: fmtINR(d.sums.supplier), bg: '#f0f9ff', bd: '#7dd3fc', c: '#0369a1' },
+            { t: `उधार खर्च (${d.counts.expense})`, v: fmtINR(d.sums.expense), bg: '#fff1f2', bd: '#fda4af', c: '#be123c' },
+            { t: 'शुद्ध रोकड़', v: fmtINR(d.sums.net), bg: '#f0fdfa', bd: '#5eead4', c: '#0f766e' }
+          ],
+          columns: [
+            { label: '#', w: 0.05, align: 'center' },
+            { label: 'रसीद सं.', w: 0.19, align: 'center' },
+            { label: 'प्रकार', w: 0.16, align: 'center' },
+            { label: 'तारीख', w: 0.11, align: 'center' },
+            { label: 'नाम', w: 0.24, align: 'left' },
+            { label: 'माध्यम', w: 0.10, align: 'center' },
+            { label: 'राशि', w: 0.15, align: 'right' }
+          ],
+          rows
+        });
+        const text = `*${state.settings.dairyName || DEFAULT_NAME}*\n🧾 *रसीद रजिस्टर (${d.label})*\n📥 ग्राहक जमा: *${fmtINR(d.sums.customer)}* (${d.counts.customer})\n📤 सप्लायर भुगतान: *${fmtINR(d.sums.supplier)}* (${d.counts.supplier})\n🏪 उधार खर्च: *${fmtINR(d.sums.expense)}* (${d.counts.expense})\n⚖️ शुद्ध रोकड़: *${fmtINR(d.sums.net)}*`;
+        return { canvases, text, fileBase: `receipts_${ui.rcptPeriod}_${todayISO()}`, title: 'रसीद रजिस्टर रिपोर्ट' };
+      }
+
+      async function buildAnalyticsReportCanvases() {
+        const v = ui.analyticsView || 'aging';
+        if (v === 'aging') {
+          const d = computeAgingData();
+          const canvases = await buildTableReportCanvases({
+            title: '⏳ ग्राहक बकाया एजिंग रिपोर्ट (FIFO)',
+            subtitle: `कुल बकाया ग्राहक: ${d.totalDueCustomers} • रिपोर्ट दिनांक: ${fmtDateIN(todayISO())}`,
+            summaryCards: [
+              { t: 'कुल बकाया', v: fmtINR(d.totals.all), bg: '#f8fafc', bd: '#cbd5e1', c: '#0f172a' },
+              { t: '0–30 दिन', v: fmtINR(d.totals.b0), bg: '#ecfdf5', bd: '#6ee7b7', c: '#047857' },
+              { t: '31–60 दिन', v: fmtINR(d.totals.b31), bg: '#fffbeb', bd: '#fcd34d', c: '#b45309' },
+              { t: '61–90 दिन', v: fmtINR(d.totals.b61), bg: '#fff7ed', bd: '#fdba74', c: '#c2410c' },
+              { t: '90+ दिन', v: fmtINR(d.totals.b90), bg: '#fff1f2', bd: '#fda4af', c: '#be123c' }
+            ],
+            columns: [
+              { label: 'ग्राहक नाम', w: 0.28, align: 'left' },
+              { label: '0–30 दिन', w: 0.12, align: 'right' },
+              { label: '31–60 दिन', w: 0.12, align: 'right' },
+              { label: '61–90 दिन', w: 0.12, align: 'right' },
+              { label: '90+ दिन', w: 0.12, align: 'right' },
+              { label: 'कुल बकाया', w: 0.13, align: 'right' },
+              { label: 'उम्र', w: 0.11, align: 'center' }
+            ],
+            rows: d.items.map(x => ({ cells: [{ v: x.party.name, b: true }, fmtINR(x.b0), fmtINR(x.b31), fmtINR(x.b61), { v: fmtINR(x.b90), c: x.b90 > 0 ? '#be123c' : '#64748b' }, { v: fmtINR(x.total), b: true, c: '#be123c' }, x.hasUndatedOpen && !x.oldestDate ? 'बिना ता.' : `${x.maxDays} दि.`] }))
+          });
+          return { canvases, text: `*${state.settings.dairyName || DEFAULT_NAME}*\n⏳ *बकाया एजिंग रिपोर्ट*\nकुल: *${fmtINR(d.totals.all)}*\n0–30 दिन: ${fmtINR(d.totals.b0)}\n31–60 दिन: ${fmtINR(d.totals.b31)}\n61–90 दिन: ${fmtINR(d.totals.b61)}\n90+ दिन: ${fmtINR(d.totals.b90)}`, fileBase: `aging_${todayISO()}`, title: 'बकाया एजिंग रिपोर्ट' };
+        }
+        if (v === 'punctuality') {
+          const d = computePunctualityData();
+          const canvases = await buildTableReportCanvases({
+            title: '⏱️ समय पर / सबसे पहले जमा करने वाले ग्राहक',
+            subtitle: `कुल मूल्यांकित ग्राहक: ${d.items.length}`,
+            columns: [
+              { label: '#', w: 0.06, align: 'center' },
+              { label: 'ग्राहक नाम', w: 0.28, align: 'left' },
+              { label: 'स्कोर', w: 0.10, align: 'center' },
+              { label: 'श्रेणी', w: 0.18, align: 'center' },
+              { label: 'औसत ता.', w: 0.10, align: 'center' },
+              { label: 'चुकता दिन', w: 0.10, align: 'center' },
+              { label: 'वसूली %', w: 0.08, align: 'center' },
+              { label: 'कुल जमा', w: 0.10, align: 'right' }
+            ],
+            rows: d.items.map((x, i) => ({ cells: [i + 1, { v: x.party.name, b: true }, { v: `${x.score}/100`, b: true, c: '#047857' }, x.badge.replace(/[^\u0900-\u097Fa-zA-Z0-9 ]/g, '').trim(), x.avgPayDay != null ? `ता.${x.avgPayDay}` : '-', x.avgClearDays != null ? `${x.avgClearDays}d` : '-', `${x.collectionRatio}%`, fmtINR(x.totalPaid)] }))
+          });
+          return { canvases, text: `*${state.settings.dairyName || DEFAULT_NAME}*\n⏱️ *समय पर जमा रैंकिंग*\n` + d.items.slice(0, 5).map((x, i) => `${i + 1}. ${x.party.name} — ${x.score}/100 (${x.collectionRatio}%)`).join('\n'), fileBase: `punctuality_${todayISO()}`, title: 'समय पर जमा रिपोर्ट' };
+        }
+        if (v === 'topBuyers') {
+          const d = computeTopBuyersData();
+          const canvases = await buildTableReportCanvases({
+            title: `🏆 सर्वाधिक दूध खरीदने वाले ग्राहक (${d.label})`,
+            subtitle: `कुल दूध: ${fmtQty(d.grandLtr)} L • कुल राशि: ${fmtINR(d.grandAmt)}`,
+            summaryCards: [
+              { t: 'कुल दूध', v: `${fmtQty(d.grandLtr)} L`, bg: '#ecfdf5', bd: '#6ee7b7', c: '#047857' },
+              { t: 'कुल बिक्री', v: fmtINR(d.grandAmt), bg: '#f0f9ff', bd: '#7dd3fc', c: '#0369a1' },
+              { t: 'खरीदार', v: `${d.buyerCount} ग्राहक`, bg: '#f8fafc', bd: '#cbd5e1', c: '#0f172a' }
+            ],
+            columns: [
+              { label: '#', w: 0.06, align: 'center' },
+              { label: 'ग्राहक नाम', w: 0.28, align: 'left' },
+              { label: 'गाय (L)', w: 0.11, align: 'right' },
+              { label: 'भैंस (L)', w: 0.11, align: 'right' },
+              { label: 'कुल (L)', w: 0.12, align: 'right' },
+              { label: 'हिस्सा %', w: 0.09, align: 'center' },
+              { label: 'राशि', w: 0.13, align: 'right' },
+              { label: 'L/दिन', w: 0.10, align: 'center' }
+            ],
+            rows: d.items.map((x, i) => ({ cells: [i + 1, { v: x.party.name, b: true }, fmtQty(x.cowQty), fmtQty(x.bufQty), { v: fmtQty(x.totalLtr), b: true, c: '#047857' }, `${x.sharePct}%`, fmtINR(x.totalAmt), fmtQty(x.avgPerDay)] }))
+          });
+          return { canvases, text: `*${state.settings.dairyName || DEFAULT_NAME}*\n🏆 *ज़्यादा दूध खरीदार (${d.label})*\nकुल: ${fmtQty(d.grandLtr)} L (${fmtINR(d.grandAmt)})\n` + d.items.slice(0, 5).map((x, i) => `${i + 1}. ${x.party.name} — ${fmtQty(x.totalLtr)} L`).join('\n'), fileBase: `top_buyers_${todayISO()}`, title: 'ज़्यादा दूध खरीदार रिपोर्ट' };
+        }
+        const d = computeInactiveAndTrendData();
+        const canvases = await buildTableReportCanvases({
+          title: `💤 निष्क्रिय ग्राहक (${d.minDays}+ दिन से खरीद बंद)`,
+          subtitle: `कुल निष्क्रिय ग्राहक: ${d.inactive.length}`,
+          columns: [
+            { label: '#', w: 0.06, align: 'center' },
+            { label: 'ग्राहक नाम', w: 0.30, align: 'left' },
+            { label: 'मोबाइल', w: 0.17, align: 'center' },
+            { label: 'स्थिति', w: 0.11, align: 'center' },
+            { label: 'आखिरी बिक्री', w: 0.13, align: 'center' },
+            { label: 'बंद दिन', w: 0.10, align: 'center' },
+            { label: 'बकाया', w: 0.13, align: 'right' }
+          ],
+          rows: d.inactive.map((x, i) => ({ cells: [i + 1, { v: x.party.name, b: true }, x.party.mobile || '-', x.active ? 'Active' : 'Inactive', x.lastDate ? fmtDateIN(x.lastDate) : '-', x.daysSince >= 9999 ? '-' : `${x.daysSince} दि.`, { v: fmtINR(x.bal), c: x.bal > 0.01 ? '#be123c' : '#047857' }] }))
+        });
+        return { canvases, text: `*${state.settings.dairyName || DEFAULT_NAME}*\n💤 *निष्क्रिय ग्राहक (${d.minDays}+ दिन)*: ${d.inactive.length}`, fileBase: `inactive_${todayISO()}`, title: 'निष्क्रिय ग्राहक रिपोर्ट' };
+      }
+
+      /**
+       * रिपोर्ट प्रीव्यू मोडल में 1 या अधिक HD Canvas पेज दिखाता है
+       */
+      function showRepBillModal(data) {
+        cachedRepBill = data;
+        document.getElementById('repBillModalTitle').textContent = `📑 ${data.title || 'रिपोर्ट प्रीव्यू'} (${data.canvases.length} पेज)`;
+        document.getElementById('repBillPreviewBox').innerHTML = data.canvases
+          .map((cv, i) => `<div class="space-y-1"><div class="text-[10px] font-bold text-slate-500 text-center">पृष्ठ ${i + 1} / ${data.canvases.length}</div><img src="${cv.toDataURL('image/png')}" class="w-full rounded-lg shadow border border-slate-200" /></div>`)
+          .join('');
+        document.getElementById('repBillModal').classList.remove('hidden');
+      }
+
       function renderReportsTab() {
         const subBtns = `
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
             <button type="button" onclick="app.setRepSubTab('summary')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='summary' ? 'bg-emerald-700 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">📈 सारांश</button>
-            <button type="button" onclick="app.setRepSubTab('dues')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='dues' ? 'bg-amber-600 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">💰 बकाया (लेना/देना)</button>
+            <button type="button" onclick="app.setRepSubTab('dues')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='dues' ? 'bg-amber-600 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">💰 बकाया</button>
             <button type="button" onclick="app.setRepSubTab('receipts')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='receipts' ? 'bg-teal-700 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">🧾 रसीदें</button>
-            <button type="button" onclick="app.setRepSubTab('analytics')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='analytics' ? 'bg-indigo-700 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">🧠 ग्राहक विश्लेषण</button>
+            <button type="button" onclick="app.setRepSubTab('analytics')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='analytics' ? 'bg-indigo-700 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">🧠 विश्लेषण</button>
+            <button type="button" onclick="app.setRepSubTab('reminders')" class="col-span-2 sm:col-span-1 h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='reminders' ? 'bg-rose-600 text-white shadow' : 'bg-white border border-rose-300 text-rose-800'}">🔔 रिमाइंडर</button>
           </div>`;
+
+        if (ui.repSubTab === 'reminders') {
+          const dmBtns = [['prevMonthEnd', '⏪ पिछले माह तक'], ['todayTotal', '📅 आज तक कुल'], ['specificDate', '📆 स्पेसिफिक दिनांक'], ['customRange', '🗓️ कस्टम अवधि']];
+          document.getElementById('tab-reports').innerHTML = `
+            ${subBtns}
+            <div class="glass-card p-3 space-y-2.5 border-amber-300 bg-amber-50/35">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-amber-950">🔔 पेमेंट रिमाइंडर भेजें (फोटो / PDF / WhatsApp)</h3>
+                  <div class="text-[10.5px] font-semibold text-slate-600">ग्राहक को बिल की तरह UPI QR व लोगो सहित सुंदर फोटो या PDF में बकाया रिमाइंडर भेजें</div>
+                </div>
+                <button type="button" onclick="app.exportBatchRemindersPdf()" class="px-3 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold shadow shrink-0">📚 सभी की PDF</button>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                ${dmBtns.map(([k, l]) => `<button type="button" onclick="app.setRemDateMode('${k}')" class="h-9 px-2 rounded-lg text-[10.5px] font-extrabold ${ui.remDateMode===k ? 'bg-slate-900 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">${l}</button>`).join('')}
+              </div>
+              ${ui.remDateMode === 'specificDate' ? `
+                <div>
+                  <label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">📆 किस दिनांक तक का बकाया बैलेंस दिखाना है?</label>
+                  <input type="date" value="${ui.remSpecificDate}" onchange="app.setRemSpecificDate(this.value)" class="w-full h-10 px-3 rounded-xl border border-amber-300 bg-white text-xs font-bold" />
+                </div>` : ''}
+              ${ui.remDateMode === 'customRange' ? `
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">से (From)</label><input type="date" value="${ui.remFrom}" onchange="app.setRemCustomFrom(this.value)" class="w-full h-10 px-2.5 rounded-xl border border-amber-300 bg-white text-xs font-bold" /></div>
+                  <div><label class="block text-[10.5px] font-bold text-slate-600 mb-0.5">तक (To)</label><input type="date" value="${ui.remTo}" onchange="app.setRemCustomTo(this.value)" class="w-full h-10 px-2.5 rounded-xl border border-amber-300 bg-white text-xs font-bold" /></div>
+                </div>` : ''}
+              <div class="grid grid-cols-2 gap-1.5 bg-white p-1 rounded-xl border border-amber-200">
+                <button type="button" onclick="app.setRemContentMode('dueOnly')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${ui.remContentMode==='dueOnly' ? 'bg-amber-600 text-white shadow' : 'text-slate-600'}">💰 केवल बकाया राशि</button>
+                <button type="button" onclick="app.setRemContentMode('both')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${ui.remContentMode==='both' ? 'bg-emerald-700 text-white shadow' : 'text-slate-600'}">🥛 दूध विवरण + बकाया दोनों</button>
+              </div>
+              <input type="text" id="remTabNote" value="${esc(ui.remNote)}" oninput="app.setRemNoteLive(this.value)" placeholder="रिमाइंडर संदेश (जैसे: कृपया बकाया राशि जमा कराएँ)" class="w-full h-10 px-3 rounded-xl border border-amber-300 bg-white text-xs font-bold" />
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="search" id="remTabSearch" value="${esc(ui.remSearch)}" oninput="app.setRemSearch(this.value)" placeholder="🔍 ग्राहक नाम या मोबाइल खोजें..." class="flex-1 min-w-[160px] h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
+                <label class="flex items-center gap-1.5 px-3 h-10 rounded-xl bg-white border border-slate-300 text-xs font-extrabold cursor-pointer shrink-0">
+                  <input type="checkbox" ${ui.remOnlyDue ? 'checked' : ''} onchange="app.setRemOnlyDue(this.checked)" class="w-4 h-4 accent-rose-600" />
+                  <span>केवल बकाया वाले</span>
+                </label>
+              </div>
+            </div>
+            <div id="remCustListBox" class="space-y-3">${buildRemindersTabListHtml()}</div>`;
+          return;
+        }
 
         if (ui.repSubTab === 'receipts') {
           const pBtns = [['today', '☀️ आज'], ['thisMonth', '📆 इस माह'], ['prevMonth', '⏮️ पिछला माह'], ['all', '🗓️ कुल'], ['custom', '✏️ कस्टम']];
@@ -4264,6 +5445,7 @@
               </div>` : ''}
               <div class="flex flex-wrap gap-2">
                 <input type="search" id="rcptSearchIn" value="${esc(ui.rcptSearch)}" oninput="app.setRcptSearch(this.value)" placeholder="🔍 रसीद सं. (#GDF/2027-0001), नाम, मोबाइल या नोट खोजें..." class="flex-1 min-w-[170px] h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold" />
+                <button type="button" onclick="app.openGenericReportModal('receipts')" class="px-3 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow">📤 फोटो/PDF</button>
                 <button type="button" onclick="app.exportReceiptsCsv()" class="px-3 h-10 rounded-xl bg-slate-800 text-white text-xs font-extrabold">📥 CSV</button>
                 <button type="button" onclick="app.printReceiptsReport()" class="px-3 h-10 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">🖨️ प्रिंट</button>
               </div>
@@ -4283,6 +5465,7 @@
               </div>
               <div class="flex flex-wrap gap-2">
                 <input type="search" id="analyticsSearchIn" value="${esc(ui.analyticsSearch)}" oninput="app.setAnalyticsSearch(this.value)" placeholder="🔍 ग्राहक नाम या मोबाइल खोजें..." class="flex-1 min-w-[160px] h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold" />
+                <button type="button" onclick="app.openGenericReportModal('analytics')" class="px-3 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow">📤 फोटो/PDF</button>
                 <button type="button" onclick="app.exportAnalyticsCsv()" class="px-3 h-10 rounded-xl bg-slate-800 text-white text-xs font-extrabold">📥 CSV</button>
                 <button type="button" onclick="app.printAnalyticsReport()" class="px-3 h-10 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">🖨️ प्रिंट</button>
               </div>
@@ -4305,6 +5488,7 @@
               </div>` : ''}
               <div class="flex flex-wrap gap-2">
                 <input type="search" id="dueSearchIn" value="${esc(ui.dueSearch)}" oninput="app.setDueSearch(this.value)" placeholder="🔍 नाम या मोबाइल खोजें..." class="flex-1 min-w-[160px] h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold" />
+                <button type="button" onclick="app.openGenericReportModal('dues')" class="px-3 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow">📤 फोटो/PDF</button>
                 <button type="button" onclick="app.exportDueCsv()" class="px-3 h-10 rounded-xl bg-slate-800 text-white text-xs font-extrabold">📥 CSV</button>
                 <button type="button" onclick="app.printDueReport()" class="px-3 h-10 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">🖨️ प्रिंट</button>
               </div>
@@ -4721,43 +5905,110 @@
 
       // ==================== REPORT CANVAS ====================
       async function buildReportCanvas() {
-        const SCALE = 2, W = 1240, H = 1754;
-        const c = document.createElement('canvas'); c.width = W * SCALE; c.height = H * SCALE;
+        const SCALE = 1.5, W = 1240, H = 1754;
+        const c = document.createElement('canvas'); c.width = Math.round(W * SCALE); c.height = Math.round(H * SCALE);
         const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
         const s = state.settings;
-        const sAmt = state.sales.filter(x => x.date >= ui.repFrom && x.date <= ui.repTo).reduce((a, b) => a + (Number(b.amount) || 0), 0)
-          + state.cashSales.filter(x => x.date >= ui.repFrom && x.date <= ui.repTo).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-        const pAmt = state.payments.filter(x => x.date >= ui.repFrom && x.date <= ui.repTo).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-        const purAmt = state.purchases.filter(x => x.date >= ui.repFrom && x.date <= ui.repTo).reduce((a, b) => a + (Number(b.amount) || 0), 0)
-          + state.cashPurchases.filter(x => x.date >= ui.repFrom && x.date <= ui.repTo).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-        const eAmt = state.expenses.filter(x => x.date >= ui.repFrom && x.date <= ui.repTo).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-        const net = sAmt - purAmt - eAmt;
+        const logoImg = await getLogoImage();
+        const inRange = x => x.date >= ui.repFrom && x.date <= ui.repTo;
+        const creditSales = state.sales.filter(inRange);
+        const cashSales = state.cashSales.filter(inRange);
+        const cSaleAmt = creditSales.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const csAmt = cashSales.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const sAmt = Math.round((cSaleAmt + csAmt) * 100) / 100;
+        const cLtr = Math.round((creditSales.reduce((a, b) => a + (Number(b.cowQty) || 0), 0) + cashSales.reduce((a, b) => a + (Number(b.cowQty) || 0), 0)) * 100) / 100;
+        const bLtr = Math.round((creditSales.reduce((a, b) => a + (Number(b.bufQty) || 0), 0) + cashSales.reduce((a, b) => a + (Number(b.bufQty) || 0), 0)) * 100) / 100;
+        const pAmt = Math.round(state.payments.filter(inRange).reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+        const purAmt = Math.round((state.purchases.filter(inRange).reduce((a, b) => a + (Number(b.amount) || 0), 0) + state.cashPurchases.filter(inRange).reduce((a, b) => a + (Number(b.amount) || 0), 0)) * 100) / 100;
+        const exps = state.expenses.filter(inRange);
+        const eAmt = Math.round(exps.reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+        const net = Math.round((sAmt - purAmt - eAmt) * 100) / 100;
 
-        rRect(ctx, 40, 36, W - 80, 120, 16); ctx.fillStyle = '#064e3b'; ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = '800 32px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(s.dairyName || DEFAULT_NAME, 66, 86);
-        ctx.fillStyle = '#fde68a'; ctx.font = '700 18px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(`${s.tagline || DEFAULT_TAGLINE} • रिपोर्ट (${fmtDateIN(ui.repFrom)} - ${fmtDateIN(ui.repTo)})`, 66, 122);
-        const rows = [['कुल दूध बिक्री (नकद सहित)', fmtINR(sAmt)], ['ग्राहक वसूली (जमा)', fmtINR(pAmt)], ['दूध खरीद (नकद सहित)', fmtINR(purAmt)], ['कुल डेयरी खर्च', fmtINR(eAmt)], ['शुद्ध लाभ / हानि', fmtINR(net)]];
-        let y = 190;
-        rows.forEach(([k, v], i) => {
-          rRect(ctx, 40, y, W - 80, 62, 10); ctx.fillStyle = i === 4 ? '#ecfdf5' : '#f8fafc'; ctx.fill();
-          ctx.strokeStyle = i === 4 ? '#10b981' : '#cbd5e1'; ctx.lineWidth = 1.5; ctx.stroke();
-          ctx.fillStyle = '#0f172a'; ctx.font = '800 22px "Noto Sans Devanagari", Inter, sans-serif';
-          ctx.textAlign = 'left'; ctx.fillText(k, 68, y + 39); ctx.textAlign = 'right'; ctx.fillText(v, W - 68, y + 39); y += 74;
+        const grad = ctx.createLinearGradient(40, 36, W - 40, 156);
+        grad.addColorStop(0, '#064e3b'); grad.addColorStop(1, '#0f766e');
+        rRect(ctx, 40, 36, W - 80, 122, 16); ctx.fillStyle = grad; ctx.fill();
+        let tx = 66;
+        if (logoImg) {
+          rRect(ctx, 58, 54, 86, 86, 12); ctx.fillStyle = '#fff'; ctx.fill();
+          ctx.save(); rRect(ctx, 58, 54, 86, 86, 12); ctx.clip(); ctx.drawImage(logoImg, 58, 54, 86, 86); ctx.restore();
+          tx = 160;
+        }
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '800 32px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(s.dairyName || DEFAULT_NAME, tx, 86, W - tx - 60);
+        ctx.fillStyle = '#fde68a'; ctx.font = '700 18px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`${s.tagline || DEFAULT_TAGLINE} • लाभ-हानि रिपोर्ट (${fmtDateIN(ui.repFrom)} - ${fmtDateIN(ui.repTo)})`, tx, 120, W - tx - 60);
+        if (s.mobile) { ctx.fillStyle = '#d1fae5'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText('📞 ' + s.mobile, tx, 145); }
+
+        const rows = [
+          ['कुल दूध बिक्री (उधार ' + fmtINR(cSaleAmt) + ' + नकद ' + fmtINR(csAmt) + ')', fmtINR(sAmt), '#ecfdf5', '#065f46'],
+          ['कुल दूध मात्रा (गाय ' + fmtQty(cLtr) + ' L + भैंस ' + fmtQty(bLtr) + ' L)', fmtQty(cLtr + bLtr) + ' L', '#f8fafc', '#0f172a'],
+          ['ग्राहक वसूली (जमा रसीदें)', fmtINR(pAmt), '#f0f9ff', '#0369a1'],
+          ['दूध खरीद (सप्लायर + नकद)', fmtINR(purAmt), '#eef2ff', '#312e81'],
+          ['कुल डेयरी खर्च', fmtINR(eAmt), '#fff1f2', '#be123c'],
+          ['शुद्ध लाभ / हानि (बिक्री − खरीद − खर्च)', fmtINR(net), net >= 0 ? '#dcfce7' : '#fee2e2', net >= 0 ? '#166534' : '#991b1b']
+        ];
+        let y = 186;
+        rows.forEach(([k, v, bg, col], i) => {
+          rRect(ctx, 40, y, W - 80, i === 5 ? 74 : 62, 12); ctx.fillStyle = bg; ctx.fill();
+          ctx.strokeStyle = i === 5 ? col : '#cbd5e1'; ctx.lineWidth = i === 5 ? 3 : 1.5; ctx.stroke();
+          ctx.fillStyle = '#0f172a'; ctx.font = `800 ${i === 5 ? 24 : 20}px "Noto Sans Devanagari", Inter, sans-serif`;
+          ctx.textAlign = 'left'; ctx.fillText(k, 66, y + (i === 5 ? 46 : 39), W - 320);
+          ctx.fillStyle = col; ctx.textAlign = 'right'; ctx.font = `800 ${i === 5 ? 28 : 22}px "Noto Sans Devanagari", Inter, sans-serif`;
+          ctx.fillText(v, W - 66, y + (i === 5 ? 46 : 39));
+          y += (i === 5 ? 92 : 74);
         });
+
+        // श्रेणी-वार खर्च विवरण
+        const catTotals = {};
+        exps.forEach(e => { catTotals[e.cat] = (catTotals[e.cat] || 0) + (Number(e.amount) || 0); });
+        const sortedCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]).slice(0, 12);
+        if (sortedCats.length) {
+          y += 10;
+          ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '800 22px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('📊 श्रेणी-वार खर्च सारांश', 44, y + 20);
+          y += 38;
+          ctx.fillStyle = '#064e3b'; ctx.fillRect(40, y, W - 80, 42);
+          ctx.fillStyle = '#fff'; ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('खर्च श्रेणी', 64, y + 27);
+          ctx.textAlign = 'right'; ctx.fillText('राशि (₹)', W - 64, y + 27);
+          y += 42;
+          sortedCats.forEach(([cid, amt], idx) => {
+            const ci = catInfo(cid);
+            ctx.fillStyle = idx % 2 === 1 ? '#f8fafc' : '#fff'; ctx.fillRect(40, y, W - 80, 40);
+            ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.strokeRect(40, y, W - 80, 40);
+            ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(`${ci.icon} ${ci.name}`, 64, y + 26);
+            ctx.textAlign = 'right'; ctx.fillStyle = '#be123c'; ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(fmtINR(amt), W - 64, y + 26);
+            y += 40;
+          });
+        }
+
         ctx.textAlign = 'left'; ctx.fillStyle = '#475569'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif';
         ctx.fillText(`${s.dairyName || DEFAULT_NAME} — ${s.tagline || DEFAULT_TAGLINE}`, 40, H - 36);
-        return { canvas: c, text: `*${s.dairyName || DEFAULT_NAME}*\nरिपोर्ट: ${fmtDateIN(ui.repFrom)} - ${fmtDateIN(ui.repTo)}\nबिक्री: ${fmtINR(sAmt)}\nवसूली: ${fmtINR(pAmt)}\nखरीद: ${fmtINR(purAmt)}\nखर्च: ${fmtINR(eAmt)}\n*शुद्ध लाभ: ${fmtINR(net)}*` };
+        return { canvas: c, text: `*${s.dairyName || DEFAULT_NAME}*\n📊 रिपोर्ट: ${fmtDateIN(ui.repFrom)} - ${fmtDateIN(ui.repTo)}\n🥛 बिक्री: ${fmtINR(sAmt)} (गाय ${fmtQty(cLtr)}L, भैंस ${fmtQty(bLtr)}L)\n💰 वसूली: ${fmtINR(pAmt)}\n🛒 खरीद: ${fmtINR(purAmt)}\n💸 खर्च: ${fmtINR(eAmt)}\n*⚖️ शुद्ध लाभ/हानि: ${fmtINR(net)}*` };
       }
 
+      // टेक्स्ट को सुरक्षित रूप से क्लिपबोर्ड में कॉपी करता है
       function copyTextSafe(txt, msg) {
         try {
-          const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
-          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
-          playSfx('click'); toast(msg);
-        } catch (e) { toast('⚠️ कॉपी नहीं हो सका'); }
+          const ta = document.createElement('textarea');
+          ta.value = String(txt == null ? '' : txt);
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          playSfx('click');
+          toast(msg);
+        } catch (e) {
+          toast('⚠️ कॉपी नहीं हो सका');
+        }
       }
 
+      // ब्राउज़र confirm() के बिना इन-ऐप पुष्टि मोडल खोलता है
       function openConfirm(title, msg, onOk) {
         document.getElementById('confTitle').textContent = title;
         document.getElementById('confMsg').textContent = msg;
@@ -5355,7 +6606,7 @@
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `expenses_${ui.expMonth}.csv`);
         },
 
-        // Reports, Dues, Receipts & Customer Analytics
+        // Reports, Dues & Receipts Register
         setRepSubTab: t => { playSfx('click'); ui.repSubTab = t; renderReportsTab(); },
         setRepRange: (f, t) => { if (f) ui.repFrom = f; if (t) ui.repTo = t; renderReportsTab(); },
         setDueFilter: f => { playSfx('click'); ui.dueFilter = f; renderReportsTab(); },
@@ -5383,9 +6634,13 @@
         },
         sendReceiptQuickWa: (kind, payId) => {
           const prev = activeReceipt;
-          activeReceipt = { kind, payId, includeCurMonth: Boolean(state.settings.receiptIncludeCurMonth) };
-          const rc = getReceiptContext();
-          activeReceipt = prev;
+          let rc = null;
+          try {
+            activeReceipt = { kind, payId, includeCurMonth: Boolean(state.settings.receiptIncludeCurMonth) };
+            rc = getReceiptContext();
+          } finally {
+            activeReceipt = prev;
+          }
           if (!rc) return;
           const ph = (rc.party.mobile || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
           window.open(`https://wa.me/${num}?text=${encodeURIComponent(buildReceiptWaText(rc))}`, '_blank');
@@ -5431,6 +6686,7 @@
           } catch (err) { toast('⚠️ प्रिंट तैयार करने में त्रुटि आई'); }
         },
 
+        // Customer Analytics
         setAnalyticsView: v => { playSfx('click'); ui.analyticsView = v; renderReportsTab(); },
         setAnalyticsPeriod: p => { playSfx('click'); ui.analyticsPeriod = p; renderReportsTab(); },
         setAnalyticsCustomRange: (f, t) => { if (f) ui.analyticsFrom = f; if (t) ui.analyticsTo = t; renderReportsTab(); },
@@ -5545,17 +6801,161 @@
           document.getElementById('printArea').innerHTML = html; window.print();
         },
         openReportBillModal: async () => {
-          cachedRepBill = await buildReportCanvas();
-          document.getElementById('repBillPreviewBox').innerHTML = `<img src="${cachedRepBill.canvas.toDataURL('image/png')}" class="w-full rounded-lg shadow" />`;
-          document.getElementById('repBillModal').classList.remove('hidden');
+          toast('⏳ HD रिपोर्ट तैयार हो रही है...');
+          const res = await buildReportCanvas();
+          showRepBillModal({ canvases: [res.canvas], text: res.text, fileBase: `report_${ui.repFrom}_to_${ui.repTo}`, title: 'लाभ-हानि सारांश रिपोर्ट' });
         },
-        shareReportBill: mode => {
-          if (!cachedRepBill) return;
+        openGenericReportModal: async kind => {
+          try {
+            toast('⏳ HD रिपोर्ट तैयार हो रही है...');
+            let data = null;
+            if (kind === 'dues') data = await buildDuesReportCanvases();
+            else if (kind === 'receipts') data = await buildReceiptsReportCanvases();
+            else if (kind === 'analytics') data = await buildAnalyticsReportCanvases();
+            else {
+              const res = await buildReportCanvas();
+              data = { canvases: [res.canvas], text: res.text, fileBase: `report_${ui.repFrom}`, title: 'लाभ-हानि रिपोर्ट' };
+            }
+            if (data) showRepBillModal(data);
+          } catch (err) {
+            toast('⚠️ रिपोर्ट फोटो/PDF बनाने में त्रुटि आई');
+          }
+        },
+        shareReportBill: async mode => {
+          if (!cachedRepBill || !cachedRepBill.canvases || !cachedRepBill.canvases.length) return;
+          const base = cachedRepBill.fileBase || `report_${todayISO()}`;
           if (mode === 'text') {
             const ph = (document.getElementById('repWaPhone').value || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
             window.open(`https://wa.me/${num}?text=${encodeURIComponent(cachedRepBill.text)}`, '_blank');
-          } else if (mode === 'png') cachedRepBill.canvas.toBlob(b => shareOrDownloadFile(b, `report_${ui.repFrom}.png`, 'डेयरी रिपोर्ट', cachedRepBill.text), 'image/png');
-          else shareOrDownloadFile(canvasesToPdfBlob([cachedRepBill.canvas]), `report_${ui.repFrom}.pdf`, 'डेयरी रिपोर्ट PDF', cachedRepBill.text);
+            return;
+          }
+          if (mode === 'pdf' || mode === 'pdf_download') {
+            const pdfBlob = canvasesToPdfBlob(cachedRepBill.canvases);
+            if (mode === 'pdf_download') { downloadBlob(pdfBlob, `${base}.pdf`); toast('✓ PDF डाउनलोड हो गई'); }
+            else await shareOrDownloadFile(pdfBlob, `${base}.pdf`, cachedRepBill.title || 'डेयरी रिपोर्ट PDF', cachedRepBill.text);
+            return;
+          }
+          // PNG शेयर या डाउनलोड (1 या एकाधिक पेज)
+          const pngItems = await Promise.all(cachedRepBill.canvases.map((cv, idx) => new Promise(res => {
+            cv.toBlob(blob => res({ blob, filename: cachedRepBill.canvases.length > 1 ? `${base}_p${idx + 1}.png` : `${base}.png` }), 'image/png');
+          })));
+          if (mode === 'png_download') {
+            pngItems.forEach(it => downloadBlob(it.blob, it.filename));
+            toast(`✓ ${pngItems.length} PNG फोटो डाउनलोड हो गई`);
+          } else {
+            await shareOrDownloadFiles(pngItems, cachedRepBill.title || 'डेयरी रिपोर्ट', cachedRepBill.text);
+          }
+        },
+
+        // पेमेंट रिमाइंडर (फोटो PNG / PDF / WhatsApp टेक्स्ट / प्रिंट / बैच PDF)
+        openReminderModal: (custId = '', presetMode = '') => {
+          if (custId) ui.remCustId = custId;
+          if (presetMode === 'all' || presetMode === 'opening') ui.remDateMode = 'todayTotal';
+          else if (presetMode === 'prevMonthEnd') ui.remDateMode = 'prevMonthEnd';
+          else if (presetMode === 'today') { ui.remDateMode = 'specificDate'; ui.remSpecificDate = todayISO(); }
+          else if (presetMode === 'thisMonth') { ui.remDateMode = 'customRange'; ui.remFrom = monthStartISO(todayISO()); ui.remTo = monthEndISO(todayISO()); }
+          else if (presetMode === 'prevMonth') {
+            const [y, m] = todayISO().split('-').map(Number);
+            const dt = new Date(y, m - 2, 1);
+            const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-01`;
+            ui.remDateMode = 'customRange'; ui.remFrom = iso; ui.remTo = monthEndISO(iso);
+          } else if (presetMode === 'custom') { ui.remDateMode = 'customRange'; ui.remFrom = ui.dueCustomFrom; ui.remTo = ui.dueCustomTo; }
+          playSfx('click');
+          renderReminderModal();
+          document.getElementById('reminderModal').classList.remove('hidden');
+        },
+        setRemCust: id => { ui.remCustId = id; renderReminderModal(); },
+        setRemDateMode: m => {
+          playSfx('click'); ui.remDateMode = m || 'prevMonthEnd';
+          if (ui.tab === 'reports' && ui.repSubTab === 'reminders') renderReportsTab();
+          if (!document.getElementById('reminderModal').classList.contains('hidden')) renderReminderModal();
+        },
+        setRemSpecificDate: d => {
+          if (!d) return; ui.remSpecificDate = d;
+          if (ui.tab === 'reports' && ui.repSubTab === 'reminders') { const el = document.getElementById('remCustListBox'); if (el) el.innerHTML = buildRemindersTabListHtml(); }
+          if (!document.getElementById('reminderModal').classList.contains('hidden')) renderReminderModal();
+        },
+        setRemCustomFrom: f => {
+          if (!f) return; ui.remFrom = f;
+          if (ui.tab === 'reports' && ui.repSubTab === 'reminders') { const el = document.getElementById('remCustListBox'); if (el) el.innerHTML = buildRemindersTabListHtml(); }
+          if (!document.getElementById('reminderModal').classList.contains('hidden')) renderReminderModal();
+        },
+        setRemCustomTo: t => {
+          if (!t) return; ui.remTo = t;
+          if (ui.tab === 'reports' && ui.repSubTab === 'reminders') { const el = document.getElementById('remCustListBox'); if (el) el.innerHTML = buildRemindersTabListHtml(); }
+          if (!document.getElementById('reminderModal').classList.contains('hidden')) renderReminderModal();
+        },
+        setRemContentMode: m => {
+          playSfx('click'); ui.remContentMode = m === 'dueOnly' ? 'dueOnly' : 'both';
+          if (ui.tab === 'reports' && ui.repSubTab === 'reminders') renderReportsTab();
+          if (!document.getElementById('reminderModal').classList.contains('hidden')) renderReminderModal();
+        },
+        setRemNoteLive: val => {
+          ui.remNote = String(val || '');
+          const noteEl = document.getElementById('remSheetNoteText');
+          if (noteEl) {
+            if (ui.remNote.trim()) { noteEl.textContent = '🙏 ' + ui.remNote.trim(); noteEl.classList.remove('hidden'); }
+            else noteEl.classList.add('hidden');
+          }
+        },
+        setRemSearch: v => {
+          ui.remSearch = v;
+          const el = document.getElementById('remCustListBox'); if (el) el.innerHTML = buildRemindersTabListHtml();
+        },
+        setRemOnlyDue: on => {
+          playSfx('click'); ui.remOnlyDue = Boolean(on);
+          const el = document.getElementById('remCustListBox'); if (el) el.innerHTML = buildRemindersTabListHtml();
+        },
+        exportActiveReminder: async mode => {
+          const rm = computeReminderModel(ui.remCustId);
+          if (!rm) return;
+          const safeName = rm.party.name.replace(/\s+/g, '_');
+          if (mode === 'text') {
+            const ph = (rm.party.mobile || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
+            window.open(`https://wa.me/${num}?text=${encodeURIComponent(buildReminderWaText(rm))}`, '_blank');
+            return;
+          }
+          toast('⏳ HD रिमाइंडर तैयार हो रहा है...');
+          const cvs = await buildReminderCanvases(rm);
+          if (mode === 'pdf' || mode === 'pdf_download') {
+            const pdfBlob = canvasesToPdfBlob(cvs, 595.28, rm.contentMode === 'dueOnly' ? null : 841.89);
+            if (mode === 'pdf_download') { downloadBlob(pdfBlob, `reminder_${safeName}_${todayISO()}.pdf`); toast('✓ रिमाइंडर PDF डाउनलोड हो गई'); }
+            else await shareOrDownloadFile(pdfBlob, `reminder_${safeName}_${todayISO()}.pdf`, 'पेमेंट रिमाइंडर PDF', buildReminderWaText(rm));
+          } else {
+            const pngItems = await Promise.all(cvs.map((cv, idx) => new Promise(res => {
+              cv.toBlob(blob => res({ blob, filename: cvs.length > 1 ? `reminder_${safeName}_p${idx + 1}.png` : `reminder_${safeName}.png` }), 'image/png');
+            })));
+            await shareOrDownloadFiles(pngItems, 'पेमेंट रिमाइंडर', buildReminderWaText(rm));
+          }
+        },
+        quickSendReminder: async (custId, mode) => {
+          ui.remCustId = custId;
+          await window.app.exportActiveReminder(mode);
+        },
+        printActiveReminder: () => {
+          const el = document.getElementById('activeReminderSheet'); if (!el) return;
+          document.getElementById('printArea').innerHTML = el.outerHTML; window.print();
+        },
+        exportBatchRemindersPdf: async () => {
+          try {
+            const q = (ui.remSearch || '').trim().toLowerCase();
+            const targets = state.customers
+              .filter(c => !q || String(c.name || '').toLowerCase().includes(q) || String(c.mobile || '').includes(q))
+              .map(c => computeReminderModel(c.id))
+              .filter(rm => rm && (!ui.remOnlyDue || rm.dueAmt > 0.01));
+            if (!targets.length) return toast('⚠️ PDF के लिए कोई ग्राहक नहीं मिला');
+            toast(`⏳ ${targets.length} ग्राहकों की PDF बन रही है...`);
+            const allCvs = [];
+            for (const rm of targets) {
+              const cvs = await buildReminderCanvases(rm);
+              allCvs.push(...cvs);
+            }
+            const pdfBlob = canvasesToPdfBlob(allCvs, 595.28, ui.remContentMode === 'dueOnly' ? null : 841.89);
+            await shareOrDownloadFile(pdfBlob, `all_reminders_${ui.remDateMode}_${todayISO()}.pdf`, 'सभी पेमेंट रिमाइंडर PDF', '');
+            toast(`✓ ${targets.length} ग्राहकों की रिमाइंडर PDF तैयार!`);
+          } catch (err) {
+            toast('⚠️ बैच PDF बनाने में त्रुटि आई');
+          }
         },
         exportReportCsv: () => {
           const rows = [['Type', 'Date', 'Amount', 'Details']];
