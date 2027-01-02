@@ -14,6 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
+    /* ==================== BASE THEME & RESPONSIVE STYLES ==================== */
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       font-family: 'Noto Sans Devanagari', 'Inter', system-ui, -apple-system, sans-serif;
@@ -69,6 +70,34 @@
     .bill-grid-table tr.row-pay td { background: #dcfce7 !important; color: #166534 !important; font-weight: 800; }
     .bill-grid-table tfoot td { background: #064e3b; color: #ffffff; font-weight: 800; padding: 6px 4px; }
 
+    /* Glowing LED Sync Status Indicator */
+    @keyframes ledPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.22); opacity: 0.72; }
+    }
+    .led-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      display: inline-block;
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+    .led-green {
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e, 0 0 16px rgba(34, 197, 94, 0.75);
+    }
+    .led-red {
+      background: #ef4444;
+      box-shadow: 0 0 8px #ef4444, 0 0 16px rgba(239, 68, 68, 0.75);
+    }
+    .led-yellow {
+      background: #facc15;
+      box-shadow: 0 0 10px #facc15, 0 0 18px rgba(250, 204, 21, 0.85);
+      animation: ledPulse 1s infinite ease-in-out;
+    }
+
     @media print {
       body { background: #ffffff !important; padding: 0 !important; color: #000000 !important; }
       .no-print { display: none !important; }
@@ -99,7 +128,10 @@
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" id="btnCloudStatus" onclick="app.switchTab('settings')" class="px-2.5 py-1.5 rounded-full text-[11px] font-extrabold bg-white/15 border border-white/25 hover:bg-white/25 transition">📴 ऑफलाइन</button>
+        <!-- LED सिंक इंडिकेटर: हरा = ऑनलाइन, लाल = ऑफलाइन / त्रुटि, पीला = सिंक हो रहा है -->
+        <button type="button" id="btnCloudStatus" onclick="app.switchTab('settings')" title="ऑफलाइन" aria-label="सिंक स्थिति" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 flex items-center justify-center shrink-0 transition">
+          <span id="hdrLedDot" class="led-dot led-red"></span>
+        </button>
         <button type="button" onclick="app.switchTab('settings')" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center text-base transition" title="सेटिंग्स">⚙️</button>
       </div>
     </div>
@@ -193,6 +225,13 @@
             <input type="date" id="cfOpenDate" class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
           </div>
         </div>
+        <label class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 cursor-pointer">
+          <div>
+            <div class="text-xs font-extrabold text-emerald-950">✅ सक्रिय ग्राहक (Active)</div>
+            <div class="text-[10.5px] font-semibold text-emerald-800">बंद (Inactive) करने पर बिक्री व अनुपस्थित सूची से हट जाएगा</div>
+          </div>
+          <input type="checkbox" id="cfActive" checked class="w-5 h-5 accent-emerald-700 shrink-0" />
+        </label>
         <button type="submit" class="w-full h-12 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow">✓ ग्राहक सेव करें</button>
       </form>
     </div>
@@ -428,6 +467,7 @@
       const SYNC_CODE_DEFAULT = 'GODARA-DAIRY';
       const DEFAULT_NAME = 'वीर तेजाजी - गोदारा डेयरी फार्म';
       const DEFAULT_TAGLINE = 'थारी सेहत रो ख्याल, म्हारो दूध बेमिसाल';
+      const DEFAULT_QR_CAPTION = 'भुगतान करने के लिए मुझे स्कैन करें';
 
       // All 18 Dairy Expense Categories
       const EXPENSE_CATS = [
@@ -452,69 +492,71 @@
       ];
 
       // Google Apps Script (JSONP + chunked storage for full Smart 2-Way Live Sync)
-      const GAS_SCRIPT = `function doGet(e) {
-  try {
-    var sh = getSyncSheet_();
-    var code = String((e.parameter && e.parameter.code) || '').trim().toUpperCase();
-    var pin = String((e.parameter && e.parameter.pin) || '').trim();
-    var cb = String((e.parameter && e.parameter.callback) || '').trim();
-    var rows = sh.getDataRange().getValues();
-    for (var i = 1; i < rows.length; i++) {
-      if (String(rows[i][0]).trim().toUpperCase() === code) {
-        var savedPin = String(rows[i][1] || '').trim();
-        if (savedPin && savedPin !== pin) return jsonOut_({ ok: false, error: 'WRONG_PIN' }, cb);
-        return jsonOut_({ ok: true, exists: true, updatedAt: Number(rows[i][2]) || 0, lastUpdatedBy: String(rows[i][3] || ''), data: rows[i].slice(4).join('') }, cb);
-      }
-    }
-    return jsonOut_({ ok: true, exists: false }, cb);
-  } catch (err) {
-    return jsonOut_({ ok: false, error: String(err) }, (e && e.parameter && e.parameter.callback) || '');
-  }
-}
-function doPost(e) {
-  try {
-    var p = JSON.parse((e.postData && e.postData.contents) || '{}');
-    var sh = getSyncSheet_();
-    var code = String(p.code || '').trim().toUpperCase();
-    var pin = String(p.pin || '').trim();
-    var updatedAt = Number(p.updatedAt) || Date.now();
-    var dev = String(p.lastUpdatedBy || '');
-    var dataStr = String(p.data || '');
-    var chunks = [];
-    for (var k = 0; k < dataStr.length; k += 40000) chunks.push(dataStr.slice(k, k + 40000));
-    if (!chunks.length) chunks.push('');
-    var rowArr = [code, pin, updatedAt, dev].concat(chunks);
-    var rows = sh.getDataRange().getValues();
-    var targetRow = -1;
-    for (var i = 1; i < rows.length; i++) {
-      if (String(rows[i][0]).trim().toUpperCase() === code) {
-        var savedPin = String(rows[i][1] || '').trim();
-        if (savedPin && savedPin !== pin) return jsonOut_({ ok: false, error: 'WRONG_PIN' }, '');
-        targetRow = i + 1; break;
-      }
-    }
-    if (targetRow === -1) targetRow = sh.getLastRow() + 1;
-    var cols = Math.max(rowArr.length, sh.getLastColumn());
-    if (cols > rowArr.length) sh.getRange(targetRow, 1, 1, cols).clearContent();
-    sh.getRange(targetRow, 1, 1, rowArr.length).setValues([rowArr]);
-    return jsonOut_({ ok: true, updatedAt: updatedAt }, '');
-  } catch (err) {
-    return jsonOut_({ ok: false, error: String(err) }, '');
-  }
-}
-function getSyncSheet_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName('DairySync');
-  if (!sh) { sh = ss.insertSheet('DairySync'); sh.appendRow(['Code', 'PIN', 'UpdatedAt', 'DeviceId', 'Data1']); }
-  return sh;
-}
-function jsonOut_(obj, cb) {
-  var txt = JSON.stringify(obj);
-  if (cb && /^[a-zA-Z0-9_]+$/.test(cb)) {
-    return ContentService.createTextOutput(cb + '(' + txt + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
-  }
-  return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON);
-}`;
+      const GAS_SCRIPT = [
+        'function doGet(e) {',
+        '  try {',
+        '    var sh = getSyncSheet_();',
+        '    var code = String((e.parameter && e.parameter.code) || "").trim().toUpperCase();',
+        '    var pin = String((e.parameter && e.parameter.pin) || "").trim();',
+        '    var cb = String((e.parameter && e.parameter.callback) || "").trim();',
+        '    var rows = sh.getDataRange().getValues();',
+        '    for (var i = 1; i < rows.length; i++) {',
+        '      if (String(rows[i][0]).trim().toUpperCase() === code) {',
+        '        var savedPin = String(rows[i][1] || "").trim();',
+        '        if (savedPin && savedPin !== pin) return jsonOut_({ ok: false, error: "WRONG_PIN" }, cb);',
+        '        return jsonOut_({ ok: true, exists: true, updatedAt: Number(rows[i][2]) || 0, lastUpdatedBy: String(rows[i][3] || ""), data: rows[i].slice(4).join("") }, cb);',
+        '      }',
+        '    }',
+        '    return jsonOut_({ ok: true, exists: false }, cb);',
+        '  } catch (err) {',
+        '    return jsonOut_({ ok: false, error: String(err) }, (e && e.parameter && e.parameter.callback) || "");',
+        '  }',
+        '}',
+        'function doPost(e) {',
+        '  try {',
+        '    var p = JSON.parse((e.postData && e.postData.contents) || "{}");',
+        '    var sh = getSyncSheet_();',
+        '    var code = String(p.code || "").trim().toUpperCase();',
+        '    var pin = String(p.pin || "").trim();',
+        '    var updatedAt = Number(p.updatedAt) || Date.now();',
+        '    var dev = String(p.lastUpdatedBy || "");',
+        '    var dataStr = String(p.data || "");',
+        '    var chunks = [];',
+        '    for (var k = 0; k < dataStr.length; k += 40000) chunks.push(dataStr.slice(k, k + 40000));',
+        '    if (!chunks.length) chunks.push("");',
+        '    var rowArr = [code, pin, updatedAt, dev].concat(chunks);',
+        '    var rows = sh.getDataRange().getValues();',
+        '    var targetRow = -1;',
+        '    for (var i = 1; i < rows.length; i++) {',
+        '      if (String(rows[i][0]).trim().toUpperCase() === code) {',
+        '        var savedPin = String(rows[i][1] || "").trim();',
+        '        if (savedPin && savedPin !== pin) return jsonOut_({ ok: false, error: "WRONG_PIN" }, "");',
+        '        targetRow = i + 1; break;',
+        '      }',
+        '    }',
+        '    if (targetRow === -1) targetRow = sh.getLastRow() + 1;',
+        '    var cols = Math.max(rowArr.length, sh.getLastColumn());',
+        '    if (cols > rowArr.length) sh.getRange(targetRow, 1, 1, cols).clearContent();',
+        '    sh.getRange(targetRow, 1, 1, rowArr.length).setValues([rowArr]);',
+        '    return jsonOut_({ ok: true, updatedAt: updatedAt }, "");',
+        '  } catch (err) {',
+        '    return jsonOut_({ ok: false, error: String(err) }, "");',
+        '  }',
+        '}',
+        'function getSyncSheet_() {',
+        '  var ss = SpreadsheetApp.getActiveSpreadsheet();',
+        '  var sh = ss.getSheetByName("DairySync");',
+        '  if (!sh) { sh = ss.insertSheet("DairySync"); sh.appendRow(["Code", "PIN", "UpdatedAt", "DeviceId", "Data1"]); }',
+        '  return sh;',
+        '}',
+        'function jsonOut_(obj, cb) {',
+        '  var txt = JSON.stringify(obj);',
+        '  if (cb && /^[a-zA-Z0-9_]+$/.test(cb)) {',
+        '    return ContentService.createTextOutput(cb + "(" + txt + ")").setMimeType(ContentService.MimeType.JAVASCRIPT);',
+        '  }',
+        '  return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON);',
+        '}'
+      ].join('\n');
 
       // ==================== HELPERS ====================
       function todayISO() {
@@ -557,6 +599,10 @@ function jsonOut_(obj, cb) {
         return m ? m[1] : String(new Date().getFullYear());
       }
       function shiftOn() { return state.settings.shiftEnabled !== false; }
+      function isCustActive(c) { return !c || c.active !== false; }
+      function getQrCaption() {
+        return state.settings.qrCaption == null ? DEFAULT_QR_CAPTION : String(state.settings.qrCaption).trim();
+      }
 
       // ==================== AUTO SERIAL RECEIPT NUMBERING (#GDF/2027-0001) ====================
       function getReceiptPrefix(kind) {
@@ -586,7 +632,6 @@ function jsonOut_(obj, cb) {
         if (kind === 'expense') return state.expensePayments;
         return state.payments;
       }
-      // Reads highest sequence for (kind, year) without mutating counter
       function getMaxSeqForYear(kind, year) {
         ensureReceiptCounterShape();
         let maxSeq = Number(state.receiptCounters[kind][year]) || 0;
@@ -598,13 +643,11 @@ function jsonOut_(obj, cb) {
         });
         return maxSeq;
       }
-      // Preview next serial number (e.g. #GDF/2027-0001) without incrementing counter
       function peekNextReceiptNo(kind, dateISO) {
         const yr = getYearFromISO(dateISO || todayISO());
         return formatReceiptNo(kind, yr, getMaxSeqForYear(kind, yr) + 1);
       }
-      // Permanently allocates next monotonic serial number for (kind, year)
-      // Deleting any payment NEVER decreases the counter or shifts other receipt numbers!
+      // Monotonic counter: deleting any receipt NEVER shifts other serial numbers
       function allocateReceiptNo(kind, dateISO) {
         ensureReceiptCounterShape();
         const yr = getYearFromISO(dateISO || todayISO());
@@ -612,13 +655,11 @@ function jsonOut_(obj, cb) {
         state.receiptCounters[kind][yr] = nextSeq;
         return formatReceiptNo(kind, yr, nextSeq);
       }
-      // Safely migrates any legacy payments lacking receiptNo without touching existing ones
       function ensureReceiptNumbers() {
         ensureReceiptCounterShape();
         let changed = false;
         ['customer', 'supplier', 'expense'].forEach(kind => {
           const list = getPayListByKind(kind);
-          // Sync counters upward from any existing valid receiptNo first
           list.forEach(p => {
             if (p && p.receiptNo) {
               const parsed = parseReceiptNo(p.receiptNo);
@@ -628,7 +669,6 @@ function jsonOut_(obj, cb) {
               }
             }
           });
-          // Assign permanent numbers to records lacking receiptNo (oldest first)
           const missing = list
             .map((p, idx) => ({ p, idx }))
             .filter(x => x.p && !x.p.receiptNo)
@@ -653,6 +693,10 @@ function jsonOut_(obj, cb) {
             cowRate: 55,
             bufRate: 70,
             logoDataUrl: '',
+            upiId: '',
+            qrDataUrl: '',
+            qrEnabled: false,
+            qrCaption: DEFAULT_QR_CAPTION,
             autoFillPrevDay: false,
             voiceEnabled: true,
             voiceName: '',
@@ -688,39 +732,40 @@ function jsonOut_(obj, cb) {
       const ui = {
         tab: 'dashboard',
         dashPeriod: 'month',
-        absentFilter: 'day', // 'day' | 'morning' | 'evening'
+        absentFilter: 'day',
         saleDate: td,
         saleShift: new Date().getHours() < 14 ? 'morning' : 'evening',
         saleSearch: '',
-        saleView: 'credit', // 'credit' | 'cash_form' | 'cash_ledger'
+        saleView: 'credit',
         cashSaleMonth: td.slice(0, 7),
         saleDrafts: {},
         custSearch: '',
+        custStatusFilter: 'all', // 'all' | 'active' | 'inactive'
         custLedgerId: '',
         billKind: 'customer',
         billPartyId: '',
         billFrom: monthStartISO(td),
         billTo: monthEndISO(td),
-        purMode: 'supplier', // 'supplier' | 'cash'
+        purMode: 'supplier',
         purDate: td,
         purShift: new Date().getHours() < 14 ? 'morning' : 'evening',
         purSupId: '',
         purCowQty: 0,
         purBufQty: 0,
         purMonth: td.slice(0, 7),
-        purListFilter: 'all', // 'all' | 'supplier' | 'cash'
+        purListFilter: 'all',
         supSearch: '',
         supLedgerId: '',
         expSelectedCat: 'khal',
-        expMode: 'cash', // 'cash' | 'credit'
+        expMode: 'cash',
         expPartyId: '',
         expMonth: td.slice(0, 7),
-        expFilter: 'all', // 'all' | 'cash' | 'credit' | 'credit_due'
+        expFilter: 'all',
         expPartyLedgerId: '',
-        repSubTab: 'summary', // 'summary' | 'dues'
+        repSubTab: 'summary',
         repFrom: monthStartISO(td),
         repTo: td,
-        dueFilter: 'prevMonthEnd', // डिफ़ॉल्ट: पिछले माह की अंतिम तारीख तक (इस माह की जमा घटकर, चालू माह बिक्री शामिल नहीं)
+        dueFilter: 'prevMonthEnd', // डिफ़ॉल्ट: पिछले माह की अंतिम तारीख तक (चालू माह का जमा घटकर)
         dueCustomFrom: monthStartISO(td),
         dueCustomTo: td,
         dueSearch: ''
@@ -730,11 +775,13 @@ function jsonOut_(obj, cb) {
       let confirmCb = null;
       let cachedBillData = null;
       let cachedRepBill = null;
-      let activeReceipt = null; // { kind, payId, includeCurMonth }
+      let activeReceipt = null;
       let payModalMeta = { prevBal: 0, curMonthSales: 0, totBal: 0 };
-      let orderPosCtx = null; // { kind, partyId }
+      let orderPosCtx = null;
       let cachedLogoImg = null;
       let cachedLogoSrc = '';
+      let cachedQrImg = null;
+      let cachedQrSrc = '';
 
       // Cloud Sync State
       let deviceId = '';
@@ -827,6 +874,7 @@ function jsonOut_(obj, cb) {
           next.settings.dairyName = DEFAULT_NAME;
         }
         if (!next.settings.tagline) next.settings.tagline = DEFAULT_TAGLINE;
+        if (next.settings.qrCaption == null) next.settings.qrCaption = DEFAULT_QR_CAPTION;
         return next;
       }
 
@@ -864,7 +912,6 @@ function jsonOut_(obj, cb) {
           } else {
             cloudCfg = { enabled: false, code: SYNC_CODE_DEFAULT, pin: '', sheetUrl: '' };
           }
-          // 1-Click Sync Link support (?sync=CODE&url=...&pin=...)
           const qp = new URLSearchParams(window.location.search || '');
           if (qp.get('sync') && qp.get('url')) {
             cloudCfg.code = qp.get('sync').trim().toUpperCase();
@@ -889,7 +936,7 @@ function jsonOut_(obj, cb) {
         try { localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudCfg)); } catch (e) {}
       }
 
-      // ==================== BALANCES (WITH OPENING DATE SUPPORT) ====================
+      // ==================== BALANCES (OPENING DATE, PREV MONTH END & FIFO) ====================
       function getOpeningSigned(party) {
         return (Number(party.openingAmt) || 0) * (party.openingType === 'advance' ? -1 : 1);
       }
@@ -928,60 +975,56 @@ function jsonOut_(obj, cb) {
         return Math.round((open + eTot - payTot) * 100) / 100;
       }
 
-      // पिछले महीने की अंतिम तारीख तक का शुद्ध बकाया (चालू महीने की बिक्री/खरीद बिना जोड़े, इस महीने में जमा/भुगतान घटाकर)
-      function getPartyPrevMonthEndInfo(kind, party, refDate = todayISO()) {
-        const curMonthStart = monthStartISO(refDate);
-        const curMonthEnd = monthEndISO(refDate);
-        const prevMonthEndDate = shiftISO(curMonthStart, -1);
+      // पिछले महीने की अंतिम तारीख तक का शुद्ध बकाया (चालू महीने की बिक्री/खरीद जोड़े बिना, इस महीने की जमा घटाकर)
+      function getCustPrevMonthEndInfo(c, refISO = todayISO()) {
+        const mStart = monthStartISO(refISO);
+        const openBefore = openIncludedBefore(c, mStart);
+        const salesBefore = state.sales
+          .filter(s => s.customerId === c.id && s.date < mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const paysBefore = state.payments
+          .filter(p => p.customerId === c.id && p.date < mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const currMonthPays = state.payments
+          .filter(p => p.customerId === c.id && p.date >= mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const prevRawDue = Math.round((openBefore + salesBefore - paysBefore) * 100) / 100;
+        const amt = Math.round((prevRawDue - currMonthPays) * 100) / 100;
+        return { amt, prevRawDue, currMonthPays: Math.round(currMonthPays * 100) / 100, mStart };
+      }
 
-        let prevRaw = 0;
-        let curMonthPays = 0;
-        let curMonthDebits = 0;
-        let totalBal = 0;
+      function getSupPrevMonthEndInfo(sp, refISO = todayISO()) {
+        const mStart = monthStartISO(refISO);
+        const openBefore = openIncludedBefore(sp, mStart);
+        const purBefore = state.purchases
+          .filter(p => p.supplierId === sp.id && p.date < mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const paysBefore = state.supplierPayments
+          .filter(p => p.supplierId === sp.id && p.date < mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const currMonthPays = state.supplierPayments
+          .filter(p => p.supplierId === sp.id && p.date >= mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const prevRawDue = Math.round((openBefore + purBefore - paysBefore) * 100) / 100;
+        const amt = Math.round((prevRawDue - currMonthPays) * 100) / 100;
+        return { amt, prevRawDue, currMonthPays: Math.round(currMonthPays * 100) / 100, mStart };
+      }
 
-        if (kind === 'customer') {
-          prevRaw = getCustomerBalance(party.id, curMonthStart);
-          curMonthPays = state.payments
-            .filter(p => p.customerId === party.id && p.date >= curMonthStart && p.date <= curMonthEnd)
-            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          curMonthDebits = state.sales
-            .filter(s => s.customerId === party.id && s.date >= curMonthStart && s.date <= curMonthEnd)
-            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          totalBal = getCustomerBalance(party.id);
-        } else if (kind === 'supplier') {
-          prevRaw = getSupplierBalance(party.id, curMonthStart);
-          curMonthPays = state.supplierPayments
-            .filter(p => p.supplierId === party.id && p.date >= curMonthStart && p.date <= curMonthEnd)
-            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          curMonthDebits = state.purchases
-            .filter(p => p.supplierId === party.id && p.date >= curMonthStart && p.date <= curMonthEnd)
-            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          totalBal = getSupplierBalance(party.id);
-        } else {
-          prevRaw = getExpensePartyBalance(party.id, curMonthStart);
-          curMonthPays = state.expensePayments
-            .filter(p => p.partyId === party.id && p.date >= curMonthStart && p.date <= curMonthEnd)
-            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          curMonthDebits = state.expenses
-            .filter(e => e.mode === 'credit' && e.partyId === party.id && e.date >= curMonthStart && e.date <= curMonthEnd)
-            .reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          totalBal = getExpensePartyBalance(party.id);
-        }
-
-        prevRaw = Math.round(prevRaw * 100) / 100;
-        curMonthPays = Math.round(curMonthPays * 100) / 100;
-        curMonthDebits = Math.round(curMonthDebits * 100) / 100;
-        const amt = Math.round((prevRaw - curMonthPays) * 100) / 100;
-
-        return {
-          amt,
-          prevRaw,
-          curMonthPays,
-          curMonthDebits,
-          prevMonthEndDate,
-          curMonthStart,
-          totalBal
-        };
+      function getEpPrevMonthEndInfo(ep, refISO = todayISO()) {
+        const mStart = monthStartISO(refISO);
+        const openBefore = openIncludedBefore(ep, mStart);
+        const expBefore = state.expenses
+          .filter(e => e.mode === 'credit' && e.partyId === ep.id && e.date < mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const paysBefore = state.expensePayments
+          .filter(p => p.partyId === ep.id && p.date < mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const currMonthPays = state.expensePayments
+          .filter(p => p.partyId === ep.id && p.date >= mStart)
+          .reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const prevRawDue = Math.round((openBefore + expBefore - paysBefore) * 100) / 100;
+        const amt = Math.round((prevRawDue - currMonthPays) * 100) / 100;
+        return { amt, prevRawDue, currMonthPays: Math.round(currMonthPays * 100) / 100, mStart };
       }
 
       // FIFO आवंटन: ग्राहक का जमा/एडवांस पहले सबसे पुराने (ओपनिंग व पिछले बकाया) से घटता है, चालू महीने से नहीं
@@ -990,50 +1033,24 @@ function jsonOut_(obj, cb) {
         const isOpenAdv = c.openingType === 'advance';
         const openDateKey = c.openingDate || '0000-00-00';
 
-        // 1. सभी देय (Debit) मदें: ओपनिंग बकाया + बिक्री
         const debits = [];
         if (openAmt > 0 && !isOpenAdv) {
-          debits.push({
-            kind: 'opening',
-            date: c.openingDate || '',
-            sortDate: openDateKey,
-            order: 0,
-            orig: openAmt,
-            paid: 0,
-            rem: openAmt
-          });
+          debits.push({ kind: 'opening', date: c.openingDate || '', sortDate: openDateKey, order: 0, orig: openAmt, paid: 0, rem: openAmt });
         }
         state.sales.forEach((s, idx) => {
           if (s.customerId !== c.id) return;
           const amt = Number(s.amount) || 0;
           if (amt <= 0) return;
-          debits.push({
-            kind: 'sale',
-            id: s.id,
-            date: s.date || '',
-            sortDate: s.date || '0000-00-00',
-            order: s.shift === 'evening' ? 2 : 1,
-            idx,
-            orig: amt,
-            paid: 0,
-            rem: amt
-          });
+          debits.push({ kind: 'sale', id: s.id, date: s.date || '', sortDate: s.date || '0000-00-00', order: s.shift === 'evening' ? 2 : 1, idx, orig: amt, paid: 0, rem: amt });
         });
 
-        // सबसे पुरानी तारीख पहले क्रम में लगाएं (उसी तारीख पर ओपनिंग बैलेंस हमेशा बिक्री से पहले रहेगा)
-        debits.sort((a, b) =>
-          a.sortDate.localeCompare(b.sortDate) ||
-          a.order - b.order ||
-          ((a.idx || 0) - (b.idx || 0))
-        );
+        debits.sort((a, b) => a.sortDate.localeCompare(b.sortDate) || a.order - b.order || ((a.idx || 0) - (b.idx || 0)));
 
-        // 2. कुल जमा पूल: ओपनिंग एडवांस + ग्राहक से आए सभी भुगतान
         const totalPayments = state.payments
           .filter(p => p.customerId === c.id)
           .reduce((a, b) => a + Math.max(0, Number(b.amount) || 0), 0);
         let creditPool = Math.round(((isOpenAdv ? openAmt : 0) + totalPayments) * 100) / 100;
 
-        // 3. पहले पुराने / ओपनिंग बकाया से घटाएं; अतिरिक्त राशि बचने पर ही आगे के महीनों में लागू होगी
         debits.forEach(d => {
           if (creditPool <= 0.0001) return;
           const used = Math.min(d.rem, creditPool);
@@ -1120,7 +1137,6 @@ function jsonOut_(obj, cb) {
         ['name_asc', '🔤 नाम (अ-ज्ञ / A-Z)']
       ];
 
-      // रिपोर्ट -> बकाया भुगतान (लेना) सूची के क्रम विकल्प
       const DUE_RECV_SORT_OPTS = [
         ['amt_desc', '₹ ज़्यादा बकाया पहले'],
         ['amt_asc', '₹ कम बकाया पहले'],
@@ -1131,7 +1147,6 @@ function jsonOut_(obj, cb) {
         ['open_date_asc', '📅 पुरानी ओपनिंग तारीख पहले']
       ];
 
-      // रिपोर्ट -> बकाया भुगतान (देना) सूची के क्रम विकल्प
       const DUE_PAY_SORT_OPTS = [
         ['amt_desc', '₹ ज़्यादा देना पहले'],
         ['amt_asc', '₹ कम देना पहले'],
@@ -1144,7 +1159,6 @@ function jsonOut_(obj, cb) {
         ['open_date_asc', '📅 पुरानी ओपनिंग तारीख पहले']
       ];
 
-      // बकाया भुगतान सूचियों को चुने गए क्रम में सजाने वाला फ़ंक्शन
       function sortDueItems(list, mode) {
         const arr = [...list];
         if (mode === 'custom') return arr;
@@ -1153,28 +1167,19 @@ function jsonOut_(obj, cb) {
         if (mode === 'name_desc') return arr.sort((a, b) => String(b.party.name || '').localeCompare(String(a.party.name || ''), 'hi'));
         if (mode === 'total_desc') return arr.sort((a, b) => b.totalBal - a.totalBal || b.amt - a.amt);
         if (mode === 'open_date_asc') {
-          return arr.sort((a, b) => {
-            const da = a.party.openingDate || '9999-99-99';
-            const db = b.party.openingDate || '9999-99-99';
-            return da.localeCompare(db) || b.amt - a.amt;
-          });
+          return arr.sort((a, b) => (a.party.openingDate || '9999-99-99').localeCompare(b.party.openingDate || '9999-99-99') || b.amt - a.amt);
         }
         if (mode === 'sup_first') return arr.sort((a, b) => (a.kind === 'supplier' ? 0 : 1) - (b.kind === 'supplier' ? 0 : 1) || b.amt - a.amt);
         if (mode === 'exp_first') return arr.sort((a, b) => (a.kind === 'expense' ? 0 : 1) - (b.kind === 'expense' ? 0 : 1) || b.amt - a.amt);
         return arr.sort((a, b) => b.amt - a.amt);
       }
 
-      // लेज़र एंट्रियों को रनिंग बैलेंस बदले बिना चुने हुए क्रम में सजाता है
       function sortLedgerEvents(events, mode) {
         const arr = [...events];
         const amtOf = r => (Number(r.debit) || 0) + (Number(r.credit) || 0);
         if (mode === 'date_asc') return arr;
-        if (mode === 'amt_desc') {
-          return arr.sort((a, b) => amtOf(b) - amtOf(a) || b.sortDate.localeCompare(a.sortDate));
-        }
-        if (mode === 'amt_asc') {
-          return arr.sort((a, b) => amtOf(a) - amtOf(b) || a.sortDate.localeCompare(b.sortDate));
-        }
+        if (mode === 'amt_desc') return arr.sort((a, b) => amtOf(b) - amtOf(a) || b.sortDate.localeCompare(a.sortDate));
+        if (mode === 'amt_asc') return arr.sort((a, b) => amtOf(a) - amtOf(b) || a.sortDate.localeCompare(b.sortDate));
         if (mode === 'credit_first') {
           const rank = r => (r.credit > 0 ? 0 : (r.debit > 0 && r.kind !== 'open' ? 1 : 2));
           return arr.sort((a, b) => rank(a) - rank(b) || b.sortDate.localeCompare(a.sortDate) || (b.order - a.order));
@@ -1183,10 +1188,9 @@ function jsonOut_(obj, cb) {
           const rank = r => (r.kind === 'open' ? 0 : (r.debit > 0 ? 1 : 2));
           return arr.sort((a, b) => rank(a) - rank(b) || b.sortDate.localeCompare(a.sortDate) || (a.order - b.order));
         }
-        return arr.reverse(); // डिफ़ॉल्ट: नई तारीख पहले (date_desc)
+        return arr.reverse();
       }
 
-      // नकद दूध बिक्री खाते की एंट्री का क्रम
       function sortCashSalesList(list, mode) {
         const arr = [...list];
         if (mode === 'date_asc') return arr.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
@@ -1196,7 +1200,6 @@ function jsonOut_(obj, cb) {
         return arr.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
       }
 
-      // लेज़र के अंदर एंट्री क्रम बदलने का बार
       function ledgerSortToolbarHtml() {
         const cur = state.settings.ledgerEntrySort || 'date_desc';
         const opts = LEDGER_ENTRY_SORT_OPTS.map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('');
@@ -1218,14 +1221,13 @@ function jsonOut_(obj, cb) {
         return state.customers;
       }
 
-      // ग्राहक / सप्लायर / उधार खर्च पार्टी सूची को चुने गए क्रम में सजाता है
       function sortParties(list, mode, balFn) {
         const arr = [...list];
         if (mode === 'name_asc') return arr.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'hi'));
         if (mode === 'name_desc') return arr.sort((a, b) => String(b.name || '').localeCompare(String(a.name || ''), 'hi'));
         if (mode === 'bal_desc') return arr.sort((a, b) => balFn(b.id) - balFn(a.id));
         if (mode === 'bal_asc') return arr.sort((a, b) => balFn(a.id) - balFn(b.id));
-        return arr; // 'custom' -> असली सरणी क्रम (जो बिक्री रूट व सभी जगह सेव रहता है)
+        return arr;
       }
 
       function partySortBarHtml(kind, curMode) {
@@ -1252,7 +1254,6 @@ function jsonOut_(obj, cb) {
         `;
       }
 
-      // बकाया भुगतान रिपोर्ट के अंदर कस्टम क्रम (▲/▼ व # क्रम) बदलने का बार
       function reorderDueControlsHtml(kind, partyId, realIdx, totalLen, prevId, nextId) {
         const upDis = !prevId;
         const dnDis = !nextId;
@@ -1268,15 +1269,38 @@ function jsonOut_(obj, cb) {
         `;
       }
 
-      // ==================== HEADER, NAV & SHIFT THEME ====================
+      // ==================== HEADER, LED SYNC INDICATOR, NAV & SHIFT THEME ====================
       function updateCloudBadge(st) {
         cloudStatus = st;
         const b = document.getElementById('btnCloudStatus');
-        if (!b) return;
-        if (!cloudCfg.enabled) { b.textContent = '📴 ऑफलाइन'; b.className = 'px-2.5 py-1.5 rounded-full text-[11px] font-extrabold bg-white/15 border border-white/25 transition'; }
-        else if (st === 'syncing') { b.textContent = '🔄 सिंक...'; b.className = 'px-2.5 py-1.5 rounded-full text-[11px] font-extrabold bg-amber-500/80 border border-amber-200 transition'; }
-        else if (st === 'live') { b.textContent = '🟢 लाइव सिंक'; b.className = 'px-2.5 py-1.5 rounded-full text-[11px] font-extrabold bg-emerald-500/85 border border-emerald-200 transition'; }
-        else { b.textContent = '⚠️ सिंक जांचें'; b.className = 'px-2.5 py-1.5 rounded-full text-[11px] font-extrabold bg-rose-500/85 border border-rose-200 transition'; }
+        const dot = document.getElementById('hdrLedDot');
+        let ledCls = 'led-red';
+        let tipText = 'ऑफलाइन';
+
+        if (!cloudCfg.enabled || st === 'offline') {
+          ledCls = 'led-red';
+          tipText = 'ऑफलाइन';
+        } else if (st === 'syncing') {
+          ledCls = 'led-yellow';
+          tipText = 'सिंक हो रहा है...';
+        } else if (st === 'live') {
+          ledCls = 'led-green';
+          tipText = 'ऑनलाइन (लाइव सिंक)';
+        } else {
+          ledCls = 'led-red';
+          tipText = 'सिंक त्रुटि / जांचें';
+        }
+
+        if (dot) dot.className = 'led-dot ' + ledCls;
+        if (b) {
+          b.title = tipText;
+          b.setAttribute('aria-label', tipText);
+        }
+
+        const stDot = document.getElementById('stSyncLedDot');
+        const stTxt = document.getElementById('stSyncStatusTxt');
+        if (stDot) stDot.className = 'led-dot ' + ledCls;
+        if (stTxt) stTxt.textContent = tipText;
       }
 
       function updateHeader() {
@@ -1312,7 +1336,8 @@ function jsonOut_(obj, cb) {
       function switchTab(tab) {
         ui.tab = tab;
         ['dashboard', 'sales', 'customers', 'bills', 'purchase', 'expenses', 'reports', 'settings'].forEach(t => {
-          document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+          const sec = document.getElementById('tab-' + t);
+          if (sec) sec.classList.toggle('hidden', t !== tab);
         });
         updateNavActive();
         updateShiftBodyBg();
@@ -1354,6 +1379,7 @@ function jsonOut_(obj, cb) {
 
       function renderDashboard() {
         const now = todayISO();
+        const currMonthStart = monthStartISO(now);
         const tSales = state.sales.filter(s => s.date === now);
         const tCashSales = state.cashSales.filter(s => s.date === now);
         const tSaleAmt = tSales.reduce((a, b) => a + (Number(b.amount) || 0), 0) + tCashSales.reduce((a, b) => a + (Number(b.amount) || 0), 0);
@@ -1390,23 +1416,21 @@ function jsonOut_(obj, cb) {
         const maxBar = Math.max(100, ...days7.map(x => Math.max(x.sA, x.eA)));
         const cowPct = pTotLtr > 0 ? Math.round((pCowLtr / pTotLtr) * 100) : 50;
 
-        // Absent Customers & Suppliers Today
+        // Absent Customers & Suppliers Today (केवल सक्रिय ग्राहक दिखाएं)
         const absFilter = shiftOn() ? ui.absentFilter : 'day';
         const matchShift = rec => absFilter === 'day' || rec.shift === absFilter;
         const doneCustIds = new Set(state.sales.filter(s => s.date === now && matchShift(s)).map(s => s.customerId));
         const doneSupIds = new Set(state.purchases.filter(p => p.date === now && matchShift(p)).map(p => p.supplierId));
-        const absentCusts = state.customers.filter(c => !doneCustIds.has(c.id));
+        const absentCusts = state.customers.filter(c => isCustActive(c) && !doneCustIds.has(c.id));
         const absentSups = state.suppliers.filter(s => !doneSupIds.has(s.id));
 
-        // Top due customers (डिफ़ॉल्ट: पिछले महीने की अंतिम तारीख तक, इस महीने की जमा घटाकर, चालू महीने की बिक्री बिना जोड़े)
-        const prevMonthEndDate = shiftISO(monthStartISO(now), -1);
+        // Top due customers — डिफ़ॉल्ट: केवल पिछले महीने की अंतिम तारीख तक का बकाया (इस महीने जमा घटकर, चालू माह बिक्री बिना जोड़े)
         const dueCusts = state.customers
-          .map(c => ({ c, ...getPartyPrevMonthEndInfo('customer', c, now) }))
-          .filter(x => x.amt > 0.01)
-          .sort((a, b) => b.amt - a.amt)
-          .slice(0, 5);
+          .map(c => ({ c, info: getCustPrevMonthEndInfo(c, now) }))
+          .filter(x => x.info.amt > 0.01)
+          .sort((a, b) => b.info.amt - a.info.amt)
+          .slice(0, 6);
 
-        // Next Receipt No badge
         const nextCustRcpt = peekNextReceiptNo('customer', now);
 
         document.getElementById('tab-dashboard').innerHTML = `
@@ -1451,7 +1475,7 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Period Summary (including Cash Milk Sale & Purchase shortcuts) -->
+          <!-- Period Summary -->
           <div class="glass-card p-3.5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-slate-800">📈 व्यापार सारांश (${pr.label})</h3>
@@ -1472,7 +1496,7 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Charts & Top Dues Row -->
+          <!-- Charts Row -->
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <div class="glass-card p-3.5 lg:col-span-2 space-y-2.5">
               <div class="flex items-center justify-between">
@@ -1514,29 +1538,29 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Top Due Customers (Prev Month End - Current Month Deposits) + Quick Link to Due Report -->
+          <!-- Top Due Customers (Previous Month End Only, minus current month payments) -->
           <div class="glass-card p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 class="text-sm font-extrabold text-slate-800">⚠️ प्रमुख बकाया ग्राहक (पिछले माह तक)</h3>
-                <div class="text-[10.5px] font-semibold text-slate-500">${fmtDateIN(prevMonthEndDate)} तक का बकाया (इस माह जमा घटकर • चालू माह बिक्री शामिल नहीं)</div>
+                <div class="text-[10.5px] font-semibold text-slate-500">${fmtDateIN(currMonthStart)} से पहले का शेष (इस माह प्राप्त जमा घटकर • चालू माह बिक्री शामिल नहीं)</div>
               </div>
               <button type="button" onclick="app.openDuesReport()" class="px-3 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold">💰 सभी बकाया (लेना/देना) →</button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              ${dueCusts.length ? dueCusts.map(({ c, amt, prevRaw, curMonthPays }) => `
+              ${dueCusts.length ? dueCusts.map(({ c, info }) => `
                 <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                   <div class="min-w-0">
                     <div class="text-xs font-extrabold text-slate-800 truncate">${esc(c.name)}</div>
-                    <div class="text-[11px] font-extrabold text-rose-600">बकाया: ${fmtINR(amt)}</div>
-                    ${curMonthPays > 0 ? `<div class="text-[9.5px] font-bold text-emerald-700">पिछला ${fmtINR(prevRaw)} − जमा ${fmtINR(curMonthPays)}</div>` : ''}
+                    <div class="text-[11px] font-extrabold text-rose-600">बकाया: ${fmtINR(info.amt)}</div>
+                    ${info.currMonthPays > 0 ? `<div class="text-[10px] font-bold text-emerald-700">पिछला ${fmtINR(info.prevRawDue)} − जमा ${fmtINR(info.currMonthPays)}</div>` : ''}
                   </div>
                   <div class="flex gap-1 shrink-0">
                     <button type="button" onclick="app.openPaymentModal('customer','${c.id}')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10.5px] font-extrabold">₹ जमा</button>
                     <button type="button" onclick="app.openPartyBill('customer','${c.id}')" class="px-2 py-1 rounded-lg bg-amber-500 text-white text-[10.5px] font-extrabold">🧾 बिल</button>
                   </div>
                 </div>
-              `).join('') : `<div class="col-span-full text-xs text-slate-400 text-center py-4">पिछले माह तक कोई बकाया नहीं 🎉</div>`}
+              `).join('') : `<div class="col-span-full text-xs text-emerald-700 font-bold text-center py-4">पिछले माह तक कोई बकाया नहीं 🎉</div>`}
             </div>
           </div>
 
@@ -1554,7 +1578,7 @@ function jsonOut_(obj, cb) {
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
-                <div class="text-xs font-extrabold text-slate-800">👥 ग्राहक जिनकी एंट्री नहीं हुई (${absentCusts.length})</div>
+                <div class="text-xs font-extrabold text-slate-800">👥 सक्रिय ग्राहक जिनकी एंट्री नहीं हुई (${absentCusts.length})</div>
                 <div class="max-h-56 overflow-y-auto space-y-1.5 pr-1">
                   ${absentCusts.length ? absentCusts.map(c => `
                     <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-100">
@@ -1564,7 +1588,7 @@ function jsonOut_(obj, cb) {
                       </div>
                       <button type="button" onclick="app.quickGoSale('${esc(c.name)}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[10.5px] font-extrabold shrink-0">+ बिक्री</button>
                     </div>
-                  `).join('') : `<div class="text-xs text-emerald-700 font-bold text-center py-3">✓ सभी ग्राहकों की एंट्री हो चुकी है!</div>`}
+                  `).join('') : `<div class="text-xs text-emerald-700 font-bold text-center py-3">✓ सभी सक्रिय ग्राहकों की एंट्री हो चुकी है!</div>`}
                 </div>
               </div>
               <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
@@ -1598,7 +1622,6 @@ function jsonOut_(obj, cb) {
           if (!c) return { cow: 0, buf: 0 };
           return ui.saleShift === 'morning' ? { cow: Number(c.mCow) || 0, buf: Number(c.mBuf) || 0 } : { cow: Number(c.eCow) || 0, buf: Number(c.eBuf) || 0 };
         }
-        // Shift OFF: combine any entries of that date for that customer
         const dayEntries = state.sales.filter(s => s.date === ui.saleDate && s.customerId === custId);
         if (dayEntries.length) {
           return {
@@ -1619,6 +1642,8 @@ function jsonOut_(obj, cb) {
         let added = 0;
         if (sOn) {
           prevEntries.forEach(pe => {
+            const cu = state.customers.find(x => x.id === pe.customerId);
+            if (!cu || !isCustActive(cu)) return;
             if (!state.sales.some(s => s.date === ui.saleDate && s.shift === ui.saleShift && s.customerId === pe.customerId)) {
               state.sales.push({ id: uid('sale'), date: ui.saleDate, shift: ui.saleShift, customerId: pe.customerId, cowQty: pe.cowQty, bufQty: pe.bufQty, cowRate: pe.cowRate, bufRate: pe.bufRate, amount: pe.amount });
               added++;
@@ -1627,6 +1652,8 @@ function jsonOut_(obj, cb) {
         } else {
           const byCust = {};
           prevEntries.forEach(pe => {
+            const cu = state.customers.find(x => x.id === pe.customerId);
+            if (!cu || !isCustActive(cu)) return;
             if (!byCust[pe.customerId]) byCust[pe.customerId] = { cow: 0, buf: 0, cr: pe.cowRate, br: pe.bufRate, amt: 0 };
             byCust[pe.customerId].cow += Number(pe.cowQty) || 0;
             byCust[pe.customerId].buf += Number(pe.bufQty) || 0;
@@ -1647,8 +1674,11 @@ function jsonOut_(obj, cb) {
         const q = ui.saleSearch.trim().toLowerCase();
         const sOn = shiftOn();
         const curSales = state.sales.filter(s => s.date === ui.saleDate && (!sOn || s.shift === ui.saleShift));
-        const custs = state.customers.filter(c => !q || c.name.toLowerCase().includes(q) || (c.mobile || '').includes(q));
-        if (!custs.length) return `<div class="glass-card p-8 text-center text-sm text-slate-500 font-bold">कोई ग्राहक नहीं मिला। ऊपर "+ ग्राहक" दबाकर नया ग्राहक जोड़ें या सेटिंग्स से डेमो डेटा लोड करें।</div>`;
+        const custs = state.customers.filter(c => {
+          if (!isCustActive(c) && !curSales.some(s => s.customerId === c.id)) return false;
+          return !q || c.name.toLowerCase().includes(q) || (c.mobile || '').includes(q);
+        });
+        if (!custs.length) return `<div class="glass-card p-8 text-center text-sm text-slate-500 font-bold">कोई सक्रिय ग्राहक नहीं मिला। ऊपर "+ ग्राहक" दबाकर नया ग्राहक जोड़ें या ग्राहक टैब से सक्रिय करें।</div>`;
         return custs.map(c => {
           const matched = curSales.filter(s => s.customerId === c.id);
           const ex = matched[0] || null;
@@ -1656,11 +1686,12 @@ function jsonOut_(obj, cb) {
           const cRate = Number(c.cowRate) || Number(state.settings.cowRate) || 55;
           const bRate = Number(c.bufRate) || Number(state.settings.bufRate) || 70;
           const est = Math.round((d.cow * cRate + d.buf * bRate) * 100) / 100;
+          const actBadge = !isCustActive(c) ? '<span class="ml-1 px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[9.5px]">निष्क्रिय</span>' : '';
           return `
             <div class="glass-card p-3 ${ex ? 'border-emerald-400 bg-emerald-50/35' : ''}">
               <div class="flex items-center justify-between gap-2 mb-2">
                 <div class="min-w-0">
-                  <div class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)} ${ex ? '<span class="ml-1 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px]">✓ दर्ज</span>' : ''}</div>
+                  <div class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)} ${actBadge} ${ex ? '<span class="ml-1 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px]">✓ दर्ज</span>' : ''}</div>
                   <div class="text-[11px] text-slate-500 font-semibold">गाय ₹${cRate} • भैंस ₹${bRate} ${c.address ? '• ' + esc(c.address) : ''}</div>
                 </div>
                 <div class="text-right shrink-0">
@@ -1837,27 +1868,42 @@ function jsonOut_(obj, cb) {
         `;
       }
 
-      // ==================== TAB 3: CUSTOMERS & LEDGER ====================
+      // ==================== TAB 3: CUSTOMERS (ACTIVE / INACTIVE) & LEDGER ====================
       function buildCustCardsHtml() {
         const q = ui.custSearch.trim().toLowerCase();
         const sortMode = state.settings.custListSort || 'custom';
-        const filtered = state.customers.filter(c => !q || c.name.toLowerCase().includes(q) || (c.mobile || '').includes(q) || (c.address || '').toLowerCase().includes(q));
+        const stFilter = ui.custStatusFilter || 'all';
+        const filtered = state.customers.filter(c => {
+          if (stFilter === 'active' && !isCustActive(c)) return false;
+          if (stFilter === 'inactive' && isCustActive(c)) return false;
+          return !q || c.name.toLowerCase().includes(q) || (c.mobile || '').includes(q) || (c.address || '').toLowerCase().includes(q);
+        });
         const custs = sortParties(filtered, sortMode, id => getCustomerBalance(id));
-        if (!custs.length) return `<div class="glass-card p-8 text-center text-sm text-slate-500 font-bold">कोई ग्राहक नहीं मिला। ऊपर "+ नया ग्राहक" दबाएँ या ⚙️ सेटिंग्स से डेमो डेटा लोड करें।</div>`;
+        if (!custs.length) return `<div class="glass-card p-8 text-center text-sm text-slate-500 font-bold">इस फ़िल्टर में कोई ग्राहक नहीं मिला। ऊपर "+ नया ग्राहक" दबाएँ या फ़िल्टर बदलें।</div>`;
         return custs.map(c => {
           const bal = getCustomerBalance(c.id);
           const realIdx = state.customers.findIndex(x => x.id === c.id);
+          const active = isCustActive(c);
           return `
-            <div class="glass-card p-3 space-y-2">
+            <div class="glass-card p-3 space-y-2 ${active ? '' : 'bg-slate-50 border-slate-300 opacity-85'}">
               <div class="flex justify-between items-start gap-2">
                 <div class="min-w-0">
-                  <div class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)}</div>
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold ${active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">${active ? '● Active' : '○ Inactive'}</span>
+                  </div>
                   <div class="text-[11px] text-slate-500 font-semibold">${esc(c.mobile || '-')} ${c.address ? '• ' + esc(c.address) : ''} • गाय ₹${c.cowRate} • भैंस ₹${c.bufRate}</div>
                   ${(Number(c.openingAmt) > 0 && c.openingDate) ? `<div class="text-[10px] font-bold text-orange-700 mt-0.5">📅 ओपनिंग: ${fmtDateIN(c.openingDate)} (${fmtINR(c.openingAmt)} ${c.openingType === 'advance' ? 'एडवांस' : 'बकाया'})</div>` : ''}
                 </div>
                 <span class="px-2 py-1 rounded-lg text-xs font-extrabold shrink-0 ${bal > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
                   ${fmtINR(Math.abs(bal))} ${bal > 0 ? 'बकाया' : (bal < 0 ? 'एडवांस' : 'चुकता')}
                 </span>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-0.5">
+                <span class="text-[10.5px] font-bold ${active ? 'text-emerald-800' : 'text-slate-500'}">${active ? 'बिक्री सूची में सक्रिय' : 'बिक्री सूची से बाहर (निष्क्रिय)'}</span>
+                <button type="button" onclick="app.toggleCustomerActive('${c.id}')" class="px-2.5 h-8 rounded-lg text-[10.5px] font-extrabold border transition ${active ? 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200' : 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'}">
+                  ${active ? '⛔ Inactive करें' : '✅ Active करें'}
+                </button>
               </div>
               ${sortMode === 'custom' ? reorderPartyControlsHtml('customer', c.id, realIdx, state.customers.length) : ''}
               <div class="grid grid-cols-5 gap-1.5">
@@ -1941,7 +1987,13 @@ function jsonOut_(obj, cb) {
         }
 
         let totDue = 0, totAdv = 0;
-        state.customers.forEach(c => { const b = getCustomerBalance(c.id); if (b > 0) totDue += b; else if (b < 0) totAdv += Math.abs(b); });
+        let activeCnt = 0, inactiveCnt = 0;
+        state.customers.forEach(c => {
+          const b = getCustomerBalance(c.id);
+          if (b > 0) totDue += b; else if (b < 0) totAdv += Math.abs(b);
+          if (isCustActive(c)) activeCnt++; else inactiveCnt++;
+        });
+        const curF = ui.custStatusFilter || 'all';
 
         document.getElementById('tab-customers').innerHTML = `
           <div class="grid grid-cols-3 gap-2">
@@ -1953,12 +2005,17 @@ function jsonOut_(obj, cb) {
             <input type="search" value="${esc(ui.custSearch)}" oninput="app.setCustSearch(this.value)" placeholder="🔍 ग्राहक का नाम, मोबाइल या पता खोजें..." class="flex-1 h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-bold" />
             <button type="button" onclick="app.openCustomerModal()" class="px-3.5 h-11 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shrink-0">+ नया ग्राहक</button>
           </div>
+          <div class="grid grid-cols-3 gap-1.5 bg-white border border-slate-200 p-1 rounded-xl">
+            <button type="button" onclick="app.setCustStatusFilter('all')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${curF === 'all' ? 'bg-slate-900 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">सभी (${state.customers.length})</button>
+            <button type="button" onclick="app.setCustStatusFilter('active')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${curF === 'active' ? 'bg-emerald-700 text-white shadow' : 'text-emerald-800 hover:bg-emerald-50'}">✅ Active (${activeCnt})</button>
+            <button type="button" onclick="app.setCustStatusFilter('inactive')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${curF === 'inactive' ? 'bg-slate-600 text-white shadow' : 'text-slate-600 hover:bg-slate-100'}">⛔ Inactive (${inactiveCnt})</button>
+          </div>
           ${partySortBarHtml('customer', state.settings.custListSort || 'custom')}
           <div id="custCardsList" class="space-y-2.5">${buildCustCardsHtml()}</div>
         `;
       }
 
-      // ==================== TAB 4: BILLS (SHIFT ON / OFF AWARE) ====================
+      // ==================== TAB 4: BILLS (SHIFT ON / OFF + UPI QR AWARE) ====================
       function computePartyBillData(kind, partyId, fromD, toD) {
         const isSup = kind === 'supplier';
         const party = isSup ? state.suppliers.find(x => x.id === partyId) : state.customers.find(x => x.id === partyId);
@@ -2024,6 +2081,9 @@ function jsonOut_(obj, cb) {
         const netTitle = bd.netPayable < 0 ? 'अतिरिक्त जमा' : 'कुल देय बकाया';
         const rowPad = bd.rows.length > 26 ? 'padding:2px 3px;font-size:10px;' : 'padding:3.5px 4px;font-size:11px;';
         const colSpanMid = bd.sOn ? 5 : 3;
+        const showQr = Boolean(!bd.isSup && s.qrEnabled && s.qrDataUrl);
+        const showUpiBox = Boolean(!bd.isSup && (s.upiId || showQr));
+        const qrCap = getQrCaption();
 
         const theadHtml = bd.sOn
           ? `<thead>
@@ -2092,6 +2152,24 @@ function jsonOut_(obj, cb) {
               ${tfootHtml}
             </table>
 
+            ${showUpiBox ? `
+              <div class="mt-2.5 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-300 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-1 min-w-0 flex-1">
+                  <div class="text-[11px] font-extrabold text-emerald-950">💳 ऑनलाइन भुगतान विवरण (UPI)</div>
+                  ${s.upiId ? `<div class="text-xs font-mono font-extrabold text-slate-900 break-all">UPI ID: ${esc(s.upiId)}</div>` : ''}
+                  ${(showQr && qrCap) ? `<div class="text-[10.5px] font-bold text-emerald-800">${esc(qrCap)}</div>` : ''}
+                </div>
+                ${showQr ? `
+                  <div class="text-center shrink-0 mx-auto sm:mx-0">
+                    <div class="w-24 h-24 p-1 bg-white border border-emerald-400 rounded-lg mx-auto">
+                      <img src="${s.qrDataUrl}" class="w-full h-full object-contain" alt="Payment QR" />
+                    </div>
+                    ${qrCap ? `<div class="text-[9.5px] font-extrabold text-emerald-950 mt-1 max-w-[140px] leading-tight">${esc(qrCap)}</div>` : ''}
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+
             <div class="mt-2 pt-1.5 border-t border-slate-200 flex flex-wrap justify-between items-center text-[10px] font-bold text-slate-600">
               <span>${esc(dairyName)} — ${esc(tagline)}</span>
               ${s.mobile ? `<span>📞 ${esc(s.mobile)}</span>` : ''}
@@ -2149,6 +2227,17 @@ function jsonOut_(obj, cb) {
           img.src = src;
         });
       }
+      function getQrImage() {
+        const src = state.settings.qrDataUrl || '';
+        if (!src || !state.settings.qrEnabled) return Promise.resolve(null);
+        if (cachedQrSrc === src && cachedQrImg) return Promise.resolve(cachedQrImg);
+        return new Promise(res => {
+          const img = new Image();
+          img.onload = () => { cachedQrSrc = src; cachedQrImg = img; res(img); };
+          img.onerror = () => res(null);
+          img.src = src;
+        });
+      }
       function rRect(ctx, x, y, w, h, r) {
         ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
         ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
@@ -2162,6 +2251,9 @@ function jsonOut_(obj, cb) {
         ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
         const s = state.settings, dairyName = s.dairyName || DEFAULT_NAME, tagline = s.tagline || DEFAULT_TAGLINE;
         const logoImg = await getLogoImage();
+        const qrImg = (!bd.isSup && s.qrEnabled) ? await getQrImage() : null;
+        const showUpiBox = !bd.isSup && (Boolean(s.upiId) || Boolean(qrImg));
+        const qrCap = getQrCaption();
 
         const grad = ctx.createLinearGradient(40, 32, W - 40, 148);
         grad.addColorStop(0, '#064e3b'); grad.addColorStop(1, '#0f766e');
@@ -2251,7 +2343,10 @@ function jsonOut_(obj, cb) {
           y += hh;
         }
 
-        const availH = H - y - 108, rh = Math.min(35, Math.max(24, Math.floor(availH / Math.max(1, bd.rows.length)))), fSize = rh <= 27 ? 14 : 16;
+        const bottomReserve = showUpiBox ? (qrImg ? 268 : 168) : 108;
+        const availH = H - y - bottomReserve;
+        const rh = Math.min(35, Math.max(22, Math.floor(availH / Math.max(1, bd.rows.length))));
+        const fSize = rh <= 27 ? 14 : 16;
         const lastIdx = cols.length - 1;
         bd.rows.forEach((r, idx) => {
           if (r.type === 'opening_due' || r.type === 'opening_adv') {
@@ -2323,6 +2418,42 @@ function jsonOut_(obj, cb) {
           ctx.fillText(fmtINR(bd.netPayable), colX[4] + cols[4] / 2, y + 27);
         }
 
+        if (showUpiBox) {
+          const boxY = y + tfH + 14;
+          const boxH = qrImg ? 150 : 68;
+          rRect(ctx, tx, boxY, tw, boxH, 12);
+          ctx.fillStyle = '#ecfdf5'; ctx.fill();
+          ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 2; ctx.stroke();
+
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#064e3b';
+          ctx.font = '800 18px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('💳 ऑनलाइन भुगतान विवरण (UPI)', tx + 22, boxY + (qrImg ? 42 : 28));
+          if (s.upiId) {
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '800 20px monospace';
+            ctx.fillText('UPI ID: ' + s.upiId, tx + 22, boxY + (qrImg ? 78 : 54), qrImg ? (tw - 220) : (tw - 44));
+          }
+          if (qrImg) {
+            if (qrCap) {
+              ctx.fillStyle = '#065f46';
+              ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(qrCap, tx + 22, boxY + (s.upiId ? 116 : 86), tw - 220);
+            }
+            const qSize = 102, qX = tx + tw - qSize - 26, qY = boxY + 11;
+            rRect(ctx, qX - 5, qY - 5, qSize + 10, qSize + 10, 8);
+            ctx.fillStyle = '#ffffff'; ctx.fill();
+            ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.drawImage(qrImg, qX, qY, qSize, qSize);
+            if (qrCap) {
+              ctx.textAlign = 'center';
+              ctx.fillStyle = '#064e3b';
+              ctx.font = '800 12px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(qrCap, qX + qSize / 2, qY + qSize + 22, 180);
+            }
+          }
+        }
+
         ctx.fillStyle = '#475569'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
         ctx.textAlign = 'left'; ctx.fillText(`${dairyName} — ${tagline}`, 40, H - 30);
         if (s.mobile) { ctx.textAlign = 'right'; ctx.fillText('📞 ' + s.mobile, W - 40, H - 30); }
@@ -2371,7 +2502,8 @@ function jsonOut_(obj, cb) {
           `🥛 कुल दूध: *${fmtQty(bd.totMilk)} L*`, `━━━━━━━━━━━━━━━━`,
           bd.prevBal !== 0 ? `${bd.prevBal > 0 ? 'पिछला बकाया' : 'पिछला जमा'}: ${fmtINR(Math.abs(bd.prevBal))}` : '',
           `अवधि बिल: ${fmtINR(bd.periodBillAmt)}`, `${bd.isSup ? 'दिया भुगतान' : 'जमा भुगतान'}: ${fmtINR(bd.totalPaid)}`,
-          `*${bd.netPayable < 0 ? 'अतिरिक्त जमा' : 'कुल देय बकाया'}: ${fmtINR(Math.abs(bd.netPayable))}*`
+          `*${bd.netPayable < 0 ? 'अतिरिक्त जमा' : 'कुल देय बकाया'}: ${fmtINR(Math.abs(bd.netPayable))}*`,
+          (!bd.isSup && s.upiId) ? `💳 UPI ID: ${s.upiId}` : ''
         ].filter(Boolean);
         return lines.join('\n');
       }
@@ -2468,17 +2600,32 @@ function jsonOut_(obj, cb) {
               </div>
             </div>
 
+            ${(isCust && (s.upiId || (s.qrEnabled && s.qrDataUrl))) ? `
+              <div class="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-1">
+                ${s.upiId ? `<div class="text-[11px] font-mono font-extrabold text-slate-900 break-all">💳 UPI ID: ${esc(s.upiId)}</div>` : ''}
+                ${(s.qrEnabled && s.qrDataUrl) ? `
+                  <div class="w-24 h-24 p-1 bg-white border border-emerald-300 rounded-lg mx-auto">
+                    <img src="${s.qrDataUrl}" class="w-full h-full object-contain" alt="Payment QR" />
+                  </div>
+                  ${getQrCaption() ? `<div class="text-[10.5px] font-extrabold text-emerald-900">${esc(getQrCaption())}</div>` : ''}
+                ` : ''}
+              </div>
+            ` : ''}
+
             <div class="text-center text-[10.5px] font-bold text-slate-500 pt-1">धन्यवाद! • ${esc(s.dairyName || DEFAULT_NAME)}${s.mobile ? ' • 📞 ' + esc(s.mobile) : ''}</div>
           </div>
         `;
       }
 
       async function buildReceiptCanvas(rc) {
-        const SCALE = 2, W = 900, H = 760;
+        const s = state.settings, isCust = rc.kind === 'customer';
+        const qrImg = (isCust && s.qrEnabled) ? await getQrImage() : null;
+        const showQrBox = isCust && (Boolean(s.upiId) || Boolean(qrImg));
+        const qrCap = getQrCaption();
+        const SCALE = 2, W = 900, H = showQrBox ? (qrImg ? 970 : 835) : 760;
         const c = document.createElement('canvas'); c.width = W * SCALE; c.height = H * SCALE;
         const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
         ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
-        const s = state.settings, isCust = rc.kind === 'customer';
         const logoImg = await getLogoImage();
 
         rRect(ctx, 24, 24, W - 48, H - 48, 20); ctx.strokeStyle = '#065f46'; ctx.lineWidth = 4; ctx.stroke();
@@ -2546,8 +2693,31 @@ function jsonOut_(obj, cb) {
         ctx.textAlign = 'left'; ctx.fillStyle = rc.remainingBal > 0 ? '#be123c' : '#047857'; ctx.font = '800 24px "Noto Sans Devanagari", Inter, sans-serif';
         ctx.fillText(remLbl, 68, ry); ctx.textAlign = 'right'; ctx.fillText(fmtINR(Math.abs(rc.remainingBal)), W - 68, ry);
 
+        if (showQrBox) {
+          const qbY = 664, qbH = qrImg ? 204 : 68;
+          rRect(ctx, 44, qbY, W - 88, qbH, 14);
+          ctx.fillStyle = '#ecfdf5'; ctx.fill(); ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 1.8; ctx.stroke();
+          ctx.textAlign = 'center';
+          if (s.upiId) {
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '800 18px monospace';
+            ctx.fillText('UPI ID: ' + s.upiId, W / 2, qbY + (qrImg ? 34 : 42), W - 120);
+          }
+          if (qrImg) {
+            const qS = 118, qX = (W - qS) / 2, qY = s.upiId ? qbY + 46 : qbY + 18;
+            rRect(ctx, qX - 5, qY - 5, qS + 10, qS + 10, 8);
+            ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.drawImage(qrImg, qX, qY, qS, qS);
+            if (qrCap) {
+              ctx.fillStyle = '#064e3b';
+              ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif';
+              ctx.fillText(qrCap, W / 2, qY + qS + 26, W - 130);
+            }
+          }
+        }
+
         ctx.textAlign = 'center'; ctx.fillStyle = '#475569'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif';
-        ctx.fillText(`धन्यवाद! — ${s.dairyName || DEFAULT_NAME} • ${s.tagline || DEFAULT_TAGLINE}`, W / 2, H - 56);
+        ctx.fillText(`धन्यवाद! — ${s.dairyName || DEFAULT_NAME} • ${s.tagline || DEFAULT_TAGLINE}`, W / 2, H - 48);
         return c;
       }
 
@@ -2567,6 +2737,7 @@ function jsonOut_(obj, cb) {
           isCust ? `पिछला शेष: ${fmtINR(Math.abs(rc.prevBalBefore))}${rc.prevBalBefore < 0 ? ' (एडवांस)' : ''}` : '',
           isCust ? (rc.includeCurMonth ? `चालू माह बिक्री (${rc.curMonthLabel}): +${fmtINR(rc.curMonthSales)}` : `चालू माह (${rc.curMonthLabel}): शामिल नहीं`) : '',
           `*${remLbl}: ${fmtINR(Math.abs(rc.remainingBal))}*`,
+          (isCust && s.upiId) ? `💳 UPI ID: ${s.upiId}` : '',
           `धन्यवाद! 🙏`
         ].filter(Boolean).join('\n');
       }
@@ -2683,7 +2854,6 @@ function jsonOut_(obj, cb) {
               <h3 class="text-sm font-extrabold text-sky-900">🛒 दूध खरीद एंट्री</h3>
               <button type="button" onclick="app.openSupplierModal()" class="px-3 py-1.5 rounded-xl bg-sky-700 text-white text-xs font-extrabold">+ नया सप्लायर</button>
             </div>
-            <!-- 2-Tab Mode: Supplier Account vs Cash Milk Purchase -->
             <div class="grid grid-cols-2 gap-2">
               <button type="button" onclick="app.setPurMode('supplier')" class="h-10 rounded-xl text-xs font-extrabold ${ui.purMode === 'supplier' ? 'bg-sky-700 text-white shadow' : 'bg-slate-100 text-slate-700'}">👨‍🌾 सप्लायर खाता</button>
               <button type="button" onclick="app.setPurMode('cash')" class="h-10 rounded-xl text-xs font-extrabold ${ui.purMode === 'cash' ? 'bg-cyan-700 text-white shadow' : 'bg-slate-100 text-slate-700'}">💵 नकद दूध खरीद</button>
@@ -2767,7 +2937,7 @@ function jsonOut_(obj, cb) {
         `;
       }
 
-      // ==================== TAB 6: EXPENSES (18 CATEGORIES + CASH/CREDIT MANDATORY PARTY LEDGER) ====================
+      // ==================== TAB 6: EXPENSES (18 CATEGORIES + MANDATORY CREDIT PARTY LEDGER) ====================
       function renderExpensesTab() {
         if (ui.expPartyLedgerId) {
           const ep = state.expenseParties.find(x => x.id === ui.expPartyLedgerId);
@@ -2861,7 +3031,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Add Expense Form (Cash / Credit with Mandatory Party Ledger) -->
           <form onsubmit="app.saveExpense(event)" class="glass-card p-3.5 space-y-3 border-rose-200">
             <div class="flex items-center justify-between">
               <h3 class="text-sm font-extrabold text-rose-900">${selCat.icon} ${esc(selCat.name)} खर्च जोड़ें</h3>
@@ -2892,7 +3061,6 @@ function jsonOut_(obj, cb) {
             <button type="submit" class="w-full h-11 rounded-xl ${ui.expMode === 'credit' ? 'bg-orange-600 hover:bg-orange-700' : 'bg-rose-600 hover:bg-rose-700'} text-white font-extrabold text-sm shadow">✓ ${esc(selCat.name)} खर्च सेव करें</button>
           </form>
 
-          <!-- Credit Expense Party Ledgers -->
           <div class="glass-card p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-slate-800">🏪 उधार खर्च पार्टी खाते / लेज़र (${state.expenseParties.length})</h3>
@@ -2928,7 +3096,6 @@ function jsonOut_(obj, cb) {
             </div>
           </div>
 
-          <!-- Monthly Expenses List -->
           <div class="glass-card p-3.5 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-slate-800">📋 मासिक खर्च सूची (${filtered.length})</h3>
@@ -2969,13 +3136,10 @@ function jsonOut_(obj, cb) {
         `;
       }
 
-      // ==================== TAB 7: REPORTS + DUE PAYMENTS (लेना / देना) ====================
+      // ==================== TAB 7: REPORTS + DUE PAYMENTS (DEFAULT: PREV MONTH END) ====================
       function getDueFilterRange() {
         const now = todayISO();
-        if (ui.dueFilter === 'prevMonthEnd') {
-          const prevEnd = shiftISO(monthStartISO(now), -1);
-          return { from: '', to: prevEnd, label: `पिछले माह तक (${fmtDateIN(prevEnd)} तक, इस माह जमा घटकर)` };
-        }
+        if (ui.dueFilter === 'prevMonthEnd') return { from: '', to: shiftISO(monthStartISO(now), -1), label: 'पिछले माह तक का बकाया (चालू माह बिक्री/खरीद छोड़कर, जमा घटाकर)' };
         if (ui.dueFilter === 'today') return { from: now, to: now, label: 'केवल आज का बकाया' };
         if (ui.dueFilter === 'thisMonth') return { from: monthStartISO(now), to: monthEndISO(now), label: 'केवल इस महीने का बकाया' };
         if (ui.dueFilter === 'prevMonth') {
@@ -2991,63 +3155,59 @@ function jsonOut_(obj, cb) {
 
       function computeDuesLists() {
         const mode = ui.dueFilter;
-        const now = todayISO();
         const rg = getDueFilterRange();
         const fDate = rg.from && rg.to && rg.from > rg.to ? rg.to : rg.from;
         const tDate = rg.from && rg.to && rg.from > rg.to ? rg.from : rg.to;
         const q = ui.dueSearch.trim().toLowerCase();
+        const now = todayISO();
 
-        // ग्राहक बकाया गणना:
-        // - prevMonthEnd (डिफ़ॉल्ट): पिछले महीने की अंतिम तारीख तक का बैलेंस − इस महीने की जमा (चालू माह बिक्री शामिल नहीं)
-        // - बाकी अवधि फ़िल्टर: FIFO नियम से (जमा राशि पहले ओपनिंग / पुराने बकाया से घटती है)
         const calcCustDueInfo = c => {
           const fifo = getCustomerFifoAllocation(c);
           const totalBal = getCustomerBalance(c.id);
           if (mode === 'prevMonthEnd') {
-            const info = getPartyPrevMonthEndInfo('customer', c, now);
-            return {
-              amt: info.amt,
-              totalBal: info.totalBal,
-              oldRem: info.prevRaw,
-              rangeOrig: info.prevRaw,
-              rangePaid: info.curMonthPays,
-              curMonthDebits: info.curMonthDebits,
-              openingOrig: fifo.openingOrig,
-              openingPaid: fifo.openingPaid
-            };
+            const pm = getCustPrevMonthEndInfo(c, now);
+            return { amt: pm.amt, totalBal, oldRem: pm.prevRawDue, rangeOrig: pm.prevRawDue, rangePaid: pm.currMonthPays, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
           }
           if (mode === 'all') {
-            return { amt: fifo.totalRem, totalBal, oldRem: 0, rangeOrig: fifo.totalRem, rangePaid: 0, curMonthDebits: 0, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
+            return { amt: fifo.totalRem, totalBal, oldRem: 0, rangeOrig: fifo.totalRem, rangePaid: 0, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
           }
           if (mode === 'opening') {
-            return { amt: fifo.openingRem, totalBal, oldRem: 0, rangeOrig: fifo.openingOrig, rangePaid: fifo.openingPaid, curMonthDebits: 0, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
+            return { amt: fifo.openingRem, totalBal, oldRem: 0, rangeOrig: fifo.openingOrig, rangePaid: fifo.openingPaid, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
           }
           const inRange = fifo.debits.filter(d => d.date >= fDate && d.date <= tDate);
           const rangeOrig = Math.round(inRange.reduce((a, d) => a + d.orig, 0) * 100) / 100;
           const rangePaid = Math.round(inRange.reduce((a, d) => a + d.paid, 0) * 100) / 100;
           const amt = Math.round(inRange.reduce((a, d) => a + d.rem, 0) * 100) / 100;
           const oldRem = Math.round(fifo.debits.filter(d => (d.sortDate || '0000-00-00') < fDate).reduce((a, d) => a + d.rem, 0) * 100) / 100;
-          return { amt, totalBal, oldRem, rangeOrig, rangePaid, curMonthDebits: 0, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
+          return { amt, totalBal, oldRem, rangeOrig, rangePaid, openingOrig: fifo.openingOrig, openingPaid: fifo.openingPaid };
         };
+
         const calcSupInfo = sp => {
           const totalBal = getSupplierBalance(sp.id);
-          if (mode === 'prevMonthEnd') return getPartyPrevMonthEndInfo('supplier', sp, now);
-          if (mode === 'all') return { amt: totalBal, totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
-          if (mode === 'opening') return { amt: getOpeningSigned(sp), totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
+          if (mode === 'prevMonthEnd') {
+            const pm = getSupPrevMonthEndInfo(sp, now);
+            return { amt: pm.amt, totalBal, prevRawDue: pm.prevRawDue, currMonthPays: pm.currMonthPays };
+          }
+          if (mode === 'all') return { amt: totalBal, totalBal, prevRawDue: 0, currMonthPays: 0 };
+          if (mode === 'opening') return { amt: getOpeningSigned(sp), totalBal, prevRawDue: 0, currMonthPays: 0 };
           const openIn = (sp.openingDate && sp.openingDate >= fDate && sp.openingDate <= tDate) ? getOpeningSigned(sp) : 0;
           const pu = state.purchases.filter(x => x.supplierId === sp.id && x.date >= fDate && x.date <= tDate).reduce((a, b) => a + (Number(b.amount) || 0), 0);
           const pa = state.supplierPayments.filter(x => x.supplierId === sp.id && x.date >= fDate && x.date <= tDate).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          return { amt: Math.round((openIn + pu - pa) * 100) / 100, totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
+          return { amt: Math.round((openIn + pu - pa) * 100) / 100, totalBal, prevRawDue: 0, currMonthPays: 0 };
         };
+
         const calcEpInfo = ep => {
           const totalBal = getExpensePartyBalance(ep.id);
-          if (mode === 'prevMonthEnd') return getPartyPrevMonthEndInfo('expense', ep, now);
-          if (mode === 'all') return { amt: totalBal, totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
-          if (mode === 'opening') return { amt: getOpeningSigned(ep), totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
+          if (mode === 'prevMonthEnd') {
+            const pm = getEpPrevMonthEndInfo(ep, now);
+            return { amt: pm.amt, totalBal, prevRawDue: pm.prevRawDue, currMonthPays: pm.currMonthPays };
+          }
+          if (mode === 'all') return { amt: totalBal, totalBal, prevRawDue: 0, currMonthPays: 0 };
+          if (mode === 'opening') return { amt: getOpeningSigned(ep), totalBal, prevRawDue: 0, currMonthPays: 0 };
           const openIn = (ep.openingDate && ep.openingDate >= fDate && ep.openingDate <= tDate) ? getOpeningSigned(ep) : 0;
           const ex = state.expenses.filter(x => x.mode === 'credit' && x.partyId === ep.id && x.date >= fDate && x.date <= tDate).reduce((a, b) => a + (Number(b.amount) || 0), 0);
           const pa = state.expensePayments.filter(x => x.partyId === ep.id && x.date >= fDate && x.date <= tDate).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-          return { amt: Math.round((openIn + ex - pa) * 100) / 100, totalBal, prevRaw: 0, curMonthPays: 0, curMonthDebits: 0 };
+          return { amt: Math.round((openIn + ex - pa) * 100) / 100, totalBal, prevRawDue: 0, currMonthPays: 0 };
         };
 
         const recvListRaw = state.customers
@@ -3071,7 +3231,6 @@ function jsonOut_(obj, cb) {
 
       function buildDueListsHtml() {
         const d = computeDuesLists();
-        const prevEndDate = shiftISO(monthStartISO(todayISO()), -1);
         const recvSort = state.settings.dueRecvSort || 'amt_desc';
         const paySort = state.settings.duePaySort || 'amt_desc';
         const recvOpts = DUE_RECV_SORT_OPTS.map(([k, l]) => `<option value="${k}" ${recvSort === k ? 'selected' : ''}>${l}</option>`).join('');
@@ -3083,16 +3242,13 @@ function jsonOut_(obj, cb) {
             <div class="glass-card p-2.5 text-center border-slate-200"><div class="text-[10px] font-bold text-slate-600">⚖️ शुद्ध अंतर</div><div class="text-sm sm:text-base font-extrabold ${d.diff >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtINR(d.diff)}</div></div>
           </div>
 
-          <!-- Top List: Customers Receivable -->
           <div class="glass-card p-3.5 space-y-2.5 border-emerald-300">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h4 class="text-sm font-extrabold text-emerald-900">📥 ग्राहकों से भुगतान आना बाकी है (${d.recvList.length})</h4>
               <span class="text-xs font-extrabold text-emerald-800">${fmtINR(d.totRecv)}</span>
             </div>
             <div class="text-[10.5px] font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
-              ${ui.dueFilter === 'prevMonthEnd'
-                ? `ℹ️ डिफ़ॉल्ट व्यू: पिछले महीने की अंतिम तारीख (${fmtDateIN(prevEndDate)}) तक का बकाया, इस माह में प्राप्त जमा घटाकर (चालू महीने की बिक्री शामिल नहीं)।`
-                : `ℹ️ जमा राशि पहले पुराने / ओपनिंग बकाया से घटती है — चालू महीने या आज के दूध का हिसाब बिना गड़बड़ी के सटीक रहता है।`}
+              ${ui.dueFilter === 'prevMonthEnd' ? 'ℹ️ डिफ़ॉल्ट रूप से पिछले माह के अंत तक का बकाया (चालू माह बिक्री बिना जोड़े और इस माह प्राप्त जमा घटाकर) दिखाया गया है।' : 'ℹ️ जमा राशि पहले पुराने / ओपनिंग बकाया से घटती है — चालू महीने या आज के दूध का हिसाब सटीक रहता है।'}
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200 rounded-xl px-2.5 py-1.5">
               <span class="text-[11px] font-extrabold text-emerald-900">🔃 क्रम नियंत्रण:</span>
@@ -3104,9 +3260,8 @@ function jsonOut_(obj, cb) {
               const nextId = i < d.recvList.length - 1 ? d.recvList[i + 1].party.id : '';
               const infoParts = [esc(x.party.mobile || '-')];
               if (ui.dueFilter === 'prevMonthEnd') {
-                if (x.rangePaid > 0) infoParts.push(`पिछला ${fmtINR(x.rangeOrig)} − जमा ${fmtINR(x.rangePaid)}`);
-                else infoParts.push(`पिछले माह तक शेष`);
-                if (x.curMonthDebits > 0) infoParts.push(`चालू माह बिक्री ${fmtINR(x.curMonthDebits)} अलग`);
+                if (x.rangePaid > 0) infoParts.push(`पिछला ${fmtINR(x.oldRem)} − जमा ${fmtINR(x.rangePaid)}`);
+                if (x.totalBal !== x.amt) infoParts.push(`कुल शेष (चालू माह सहित): ${fmtINR(x.totalBal)}`);
               } else if (ui.dueFilter === 'opening') {
                 if (x.party.openingDate) infoParts.push(`ओपनिंग: ${fmtDateIN(x.party.openingDate)}`);
                 if (x.openingPaid > 0) infoParts.push(`मूल ${fmtINR(x.openingOrig)} − ${fmtINR(x.openingPaid)} जमा`);
@@ -3134,7 +3289,6 @@ function jsonOut_(obj, cb) {
             }).join('') : `<div class="text-xs text-slate-400 text-center py-4">इस फ़िल्टर में किसी ग्राहक का भुगतान बाकी नहीं है 🎉</div>`}
           </div>
 
-          <!-- Bottom List: Suppliers & Credit Expense Parties Payable -->
           <div class="glass-card p-3.5 space-y-2.5 border-rose-300">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h4 class="text-sm font-extrabold text-rose-900">📤 जिनको भुगतान करना है (${d.payList.length})</h4>
@@ -3150,22 +3304,16 @@ function jsonOut_(obj, cb) {
               let prevId = '', nextId = '';
               for (let j = i - 1; j >= 0; j--) { if (d.payList[j].kind === x.kind) { prevId = d.payList[j].party.id; break; } }
               for (let j = i + 1; j < d.payList.length; j++) { if (d.payList[j].kind === x.kind) { nextId = d.payList[j].party.id; break; } }
-              const payInfoParts = [esc(x.party.mobile || '-')];
-              if (ui.dueFilter === 'prevMonthEnd') {
-                if (x.curMonthPays > 0) payInfoParts.push(`पिछला ${fmtINR(x.prevRaw)} − भुगतान ${fmtINR(x.curMonthPays)}`);
-                else payInfoParts.push(`पिछले माह तक देय`);
-                if (x.curMonthDebits > 0) payInfoParts.push(`चालू माह ${fmtINR(x.curMonthDebits)} अलग`);
-              } else if (ui.dueFilter === 'opening' && x.party.openingDate) {
-                payInfoParts.push(`ओपनिंग: ${fmtDateIN(x.party.openingDate)}`);
-              } else if (ui.dueFilter !== 'all') {
-                payInfoParts.push(`कुल शेष: ${fmtINR(x.totalBal)}`);
-              }
+              const pInfo = [esc(x.party.mobile || '-')];
+              if (ui.dueFilter === 'prevMonthEnd' && x.currMonthPays > 0) pInfo.push(`पिछला ${fmtINR(x.prevRawDue)} − दिया ${fmtINR(x.currMonthPays)}`);
+              if (ui.dueFilter === 'opening' && x.party.openingDate) pInfo.push(`ओपनिंग: ${fmtDateIN(x.party.openingDate)}`);
+              if (ui.dueFilter !== 'all' && x.totalBal !== x.amt) pInfo.push(`कुल शेष: ${fmtINR(x.totalBal)}`);
               return `
               <div class="p-2.5 rounded-xl bg-rose-50/50 border border-rose-200 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="min-w-0">
                     <div class="text-xs font-extrabold text-slate-900">${x.kind==='supplier' ? '👨‍🌾' : '🏪'} ${esc(x.party.name)} <span class="px-1.5 py-0.5 rounded bg-white border text-[9.5px] font-bold text-slate-600">${x.kind==='supplier' ? 'सप्लायर' : 'उधार खर्च'}</span></div>
-                    <div class="text-[10.5px] text-slate-600">${payInfoParts.join(' • ')}</div>
+                    <div class="text-[10.5px] text-slate-600">${pInfo.join(' • ')}</div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     <span class="text-xs font-extrabold text-rose-700 mr-1">${fmtINR(x.amt)}</span>
@@ -3190,15 +3338,14 @@ function jsonOut_(obj, cb) {
 
         if (ui.repSubTab === 'dues') {
           const filters = [
-            ['prevMonthEnd', '⏪ पिछले माह तक'],
-            ['all', '📅 आज तक कुल'], ['opening', '🧾 ओपनिंग बैलेंस'], ['thisMonth', '📆 इस महीने'],
-            ['prevMonth', '⏮️ पिछले महीने'], ['today', '☀️ आज का'], ['custom', '🗓️ कस्टम']
+            ['prevMonthEnd', '⏪ पिछले माह तक'], ['all', '📅 आज तक कुल'], ['opening', '🧾 ओपनिंग बैलेंस'],
+            ['thisMonth', '📆 इस महीने'], ['prevMonth', '⏮️ पिछले महीने'], ['today', '☀️ आज का'], ['custom', '🗓️ कस्टम']
           ];
           document.getElementById('tab-reports').innerHTML = `
             ${subBtns}
             <div class="glass-card p-3 space-y-2.5">
               <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
-                ${filters.map(([k, l]) => `<button type="button" onclick="app.setDueFilter('${k}')" class="h-9 px-2 rounded-lg text-[11px] font-extrabold ${ui.dueFilter===k ? 'bg-slate-900 text-white shadow' : 'bg-slate-100 text-slate-700'}">${l}</button>`).join('')}
+                ${filters.map(([k, l]) => `<button type="button" onclick="app.setDueFilter('${k}')" class="h-9 px-2 rounded-lg text-[10.5px] font-extrabold ${ui.dueFilter===k ? 'bg-slate-900 text-white shadow' : 'bg-slate-100 text-slate-700'}">${l}</button>`).join('')}
               </div>
               ${ui.dueFilter === 'custom' ? `
                 <div class="grid grid-cols-2 gap-2">
@@ -3255,7 +3402,7 @@ function jsonOut_(obj, cb) {
         `;
       }
 
-      // ==================== TAB 8: SETTINGS, SHIFT, RECEIPT SERIES & SMART 2-WAY SYNC ====================
+      // ==================== TAB 8: SETTINGS, UPI/QR, SHIFT, RECEIPT SERIES & LIVE SYNC ====================
       function renderSettingsTab() {
         const s = state.settings;
         const voices = getSortedVoices();
@@ -3288,6 +3435,48 @@ function jsonOut_(obj, cb) {
             <button type="submit" class="w-full h-11 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow">💾 प्रोफ़ाइल सेव करें</button>
           </form>
 
+          <!-- UPI ID & Payment QR Code Settings -->
+          <div class="glass-card p-4 space-y-3 border-teal-300 bg-teal-50/40">
+            <div>
+              <h3 class="text-sm font-extrabold text-teal-950">💳 UPI ID एवं भुगतान QR कोड</h3>
+              <div class="text-[11px] text-teal-800">ग्राहक बिल, रसीद, PDF और WhatsApp भुगतान संदेश में दिखेगा</div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">UPI ID (जैसे: 9829012345@ybl)</label>
+              <input type="text" id="setUpiId" value="${esc(s.upiId || '')}" onchange="app.saveUpiQrSettings(false)" placeholder="name@upi / mobile@ybl" class="w-full h-11 px-3 rounded-xl border border-teal-300 bg-white text-sm font-mono font-bold" />
+            </div>
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-teal-200">
+              <div>
+                <div class="text-xs font-extrabold text-slate-900">📲 बिल व रसीद पर QR कोड दिखाएँ</div>
+                <div class="text-[10.5px] text-slate-500">ON करने पर नीचे QR की लाइन लिखने का विकल्प खुलेगा</div>
+              </div>
+              <input type="checkbox" ${s.qrEnabled ? 'checked' : ''} onchange="app.toggleQrEnabled(this.checked)" class="w-6 h-6 accent-teal-700 cursor-pointer shrink-0" />
+            </div>
+            <div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-white border border-teal-200">
+              <div class="w-20 h-20 rounded-xl border-2 border-dashed border-teal-400 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                ${s.qrDataUrl ? `<img src="${s.qrDataUrl}" class="w-full h-full object-contain p-1" alt="UPI QR" />` : `<span class="text-2xl">📲</span>`}
+              </div>
+              <div class="flex-1 min-w-[150px] space-y-1.5">
+                <div class="text-xs font-extrabold text-slate-800">अपना QR कोड अपलोड करें</div>
+                <div class="flex flex-wrap gap-1.5">
+                  <label class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold cursor-pointer shadow">📷 QR अपलोड करें<input type="file" accept="image/*" onchange="app.uploadQr(event)" class="hidden" /></label>
+                  ${s.qrDataUrl ? `<button type="button" onclick="app.removeQr()" class="px-3 py-2 rounded-xl bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">✕ हटाएं</button>` : ''}
+                </div>
+              </div>
+            </div>
+            ${s.qrEnabled ? `
+              <div class="p-3 rounded-xl bg-white border-2 border-teal-300 space-y-2">
+                <label class="block text-xs font-extrabold text-teal-950">📝 QR कोड के नीचे दिखने वाली लाइन</label>
+                <input type="text" id="setQrCaption" value="${esc(s.qrCaption == null ? DEFAULT_QR_CAPTION : s.qrCaption)}" oninput="app.previewQrCaptionLive(this.value)" onchange="app.saveUpiQrSettings(false)" placeholder="${DEFAULT_QR_CAPTION}" class="w-full h-11 px-3 rounded-xl border border-teal-300 bg-teal-50/40 text-sm font-bold text-slate-900" />
+                <div class="text-center p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  ${s.qrDataUrl ? `<img src="${s.qrDataUrl}" class="w-24 h-24 object-contain bg-white border border-emerald-300 rounded-lg p-1 mx-auto" alt="QR Preview" />` : `<div class="text-[11px] font-bold text-amber-800 mb-1">⚠️ कृपया ऊपर अपना QR कोड अपलोड करें</div>`}
+                  <div id="qrCaptionLivePreview" class="text-xs font-extrabold text-emerald-950 mt-1.5">${esc(getQrCaption() || DEFAULT_QR_CAPTION)}</div>
+                </div>
+              </div>
+            ` : ''}
+            <button type="button" onclick="app.saveUpiQrSettings(true)" class="w-full h-11 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm shadow">💾 UPI / QR सेटिंग्स सेव करें</button>
+          </div>
+
           <!-- Auto Serial Receipt Number Status Card -->
           <div class="glass-card p-4 space-y-2.5 border-amber-300 bg-amber-50/40">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3310,7 +3499,7 @@ function jsonOut_(obj, cb) {
           <div class="glass-card p-4 space-y-3 border-sky-200 bg-sky-50/40">
             <div>
               <h3 class="text-sm font-extrabold text-sky-950">🔃 लेज़र एवं खातों का डिफ़ॉल्ट क्रम</h3>
-              <div class="text-[11px] text-sky-800">लेज़र की एंट्रियाँ तथा ग्राहक/सप्लायर/खर्च पार्टी खातों का क्रम अपनी इच्छानुसार यहाँ से सेट करें (कस्टम क्रम में ग्राहक/सप्लायर कार्ड पर ▲/▼ और # क्रम बदलने का विकल्प दिखेगा)।</div>
+              <div class="text-[11px] text-sky-800">लेज़र की एंट्रियाँ तथा ग्राहक/सप्लायर/खर्च पार्टी खातों का क्रम अपनी इच्छानुसार यहाँ से सेट करें।</div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
@@ -3359,14 +3548,14 @@ function jsonOut_(obj, cb) {
                 <h3 class="text-sm font-extrabold text-indigo-950">🌅🌆 शिफ्ट सिस्टम (सुबह / शाम)</h3>
                 <div class="text-[11px] text-indigo-800">OFF करने पर हर ग्राहक की प्रतिदिन 1 ही एंट्री (गाय व भैंस अलग-अलग) होगी और बिल में भी एक ही कॉलम दिखेगा।</div>
               </div>
-              <input type="checkbox" ${s.shiftEnabled !== false ? 'checked' : ''} onchange="app.toggleShiftEnabled(this.checked)" class="w-6 h-6 accent-indigo-700 cursor-pointer" />
+              <input type="checkbox" ${s.shiftEnabled !== false ? 'checked' : ''} onchange="app.toggleShiftEnabled(this.checked)" class="w-6 h-6 accent-indigo-700 cursor-pointer shrink-0" />
             </div>
             <div class="flex items-center justify-between gap-2 pt-2 border-t border-indigo-200">
               <div>
                 <div class="text-xs font-extrabold text-indigo-950">🎨 बिक्री शिफ्ट बैकग्राउंड रंग (सुबह / शाम)</div>
                 <div class="text-[10.5px] text-indigo-800">सुबह: सुनहरा (Amber) • शाम: नीला (Indigo)</div>
               </div>
-              <input type="checkbox" ${s.shiftBgTheme !== false ? 'checked' : ''} onchange="app.toggleShiftBg(this.checked)" class="w-5 h-5 accent-indigo-700 cursor-pointer" />
+              <input type="checkbox" ${s.shiftBgTheme !== false ? 'checked' : ''} onchange="app.toggleShiftBg(this.checked)" class="w-5 h-5 accent-indigo-700 cursor-pointer shrink-0" />
             </div>
           </div>
 
@@ -3377,7 +3566,7 @@ function jsonOut_(obj, cb) {
                 <h3 class="text-sm font-extrabold text-emerald-950">🔊 बोलने वाला साउंड (Voice Announcement)</h3>
                 <div class="text-[11px] text-emerald-800">बिक्री, भुगतान रसीद, खरीद व खर्च सेव करते ही बोलकर सूचना देगा</div>
               </div>
-              <input type="checkbox" ${s.voiceEnabled !== false ? 'checked' : ''} onchange="app.toggleVoice(this.checked)" class="w-6 h-6 accent-emerald-700 cursor-pointer" />
+              <input type="checkbox" ${s.voiceEnabled !== false ? 'checked' : ''} onchange="app.toggleVoice(this.checked)" class="w-6 h-6 accent-emerald-700 cursor-pointer shrink-0" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div class="flex gap-1.5">
@@ -3400,8 +3589,12 @@ function jsonOut_(obj, cb) {
               <div>
                 <h3 class="text-sm font-extrabold text-emerald-950">🔄 Smart 2-Way Live Sync (Google Sheet)</h3>
                 <div class="text-[11px] text-emerald-800">कनेक्ट करते समय पहले डेटा Pull होगा (खाली फोन शीट को ओवरराइट नहीं करेगा)। हर 12 सेकंड में ऑटो-सिंक!</div>
+                <div class="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-[10.5px] font-extrabold text-slate-700">
+                  <span id="stSyncLedDot" class="led-dot ${cloudStatus === 'syncing' ? 'led-yellow' : (cloudCfg.enabled && cloudStatus === 'live' ? 'led-green' : 'led-red')}"></span>
+                  <span id="stSyncStatusTxt">${!cloudCfg.enabled || cloudStatus === 'offline' ? 'ऑफलाइन' : (cloudStatus === 'syncing' ? 'सिंक हो रहा है...' : (cloudStatus === 'live' ? 'ऑनलाइन (लाइव सिंक)' : 'सिंक त्रुटि / जांचें'))}</span>
+                </div>
               </div>
-              <input type="checkbox" ${cloudCfg.enabled ? 'checked' : ''} onchange="app.toggleCloudSync(this.checked)" class="w-6 h-6 accent-emerald-700 cursor-pointer" />
+              <input type="checkbox" ${cloudCfg.enabled ? 'checked' : ''} onchange="app.toggleCloudSync(this.checked)" class="w-6 h-6 accent-emerald-700 cursor-pointer shrink-0" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
@@ -3511,6 +3704,8 @@ function jsonOut_(obj, cb) {
             }
             const parsed = JSON.parse(j.data);
             state = normalizeState({ ...parsed, updatedAt: remoteTs });
+            cachedLogoImg = null; cachedLogoSrc = '';
+            cachedQrImg = null; cachedQrSrc = '';
             ensureReceiptNumbers();
             saveState(true);
             renderAll();
@@ -3533,9 +3728,8 @@ function jsonOut_(obj, cb) {
         cloudCfg.pin = (document.getElementById('cSyncPin').value || '').trim();
         cloudCfg.sheetUrl = (document.getElementById('cSheetUrl').value || '').trim();
         const err = validateSheetUrl(cloudCfg.sheetUrl);
-        if (err) { toast('⚠️ ' + err); return; }
+        if (err) { toast('⚠️ ' + err); updateCloudBadge('err'); return; }
         cloudCfg.enabled = true; saveCloudCfg();
-        // Smart 2-Way: Pull FIRST so empty phone NEVER overwrites sheet data
         const res = await syncPullFromSheet(false, false);
         if (!res.exists && hasAnyLocalData()) {
           await syncPushToSheet(true);
@@ -3746,7 +3940,6 @@ function jsonOut_(obj, cb) {
             if (ex) { Object.assign(ex, { cowQty: d.cow, bufQty: d.buf, cowRate: cRate, bufRate: bRate, amount }); toast(`${c.name}: एंट्री अपडेट हुई (${fmtINR(amount)})`); }
             else { state.sales.push({ id: uid('sale'), date: ui.saleDate, shift: ui.saleShift, customerId: custId, cowQty: d.cow, bufQty: d.buf, cowRate: cRate, bufRate: bRate, amount }); toast(`${c.name}: बिक्री सेव हुई (${fmtINR(amount)})`); }
           } else {
-            // Shift OFF: consolidate into 1 daily record for this date
             state.sales = state.sales.filter(s => !(s.date === ui.saleDate && s.customerId === custId));
             state.sales.push({ id: uid('sale'), date: ui.saleDate, shift: 'daily', customerId: custId, cowQty: d.cow, bufQty: d.buf, cowRate: cRate, bufRate: bRate, amount });
             toast(`${c.name}: दैनिक बिक्री सेव हुई (${fmtINR(amount)})`);
@@ -3804,8 +3997,17 @@ function jsonOut_(obj, cb) {
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `cash_sales_${ui.cashSaleMonth}.csv`);
         },
 
-        // Customers
+        // Customers (with Active / Inactive)
         setCustSearch: v => { ui.custSearch = v; const el = document.getElementById('custCardsList'); if (el) el.innerHTML = buildCustCardsHtml(); },
+        setCustStatusFilter: f => { ui.custStatusFilter = f || 'all'; renderCustomersTab(); },
+        toggleCustomerActive: id => {
+          const c = state.customers.find(x => x.id === id);
+          if (!c) return;
+          c.active = !isCustActive(c);
+          saveState();
+          renderActiveTab();
+          toast(c.active ? `✅ ${c.name} अब Active (सक्रिय) हैं` : `⛔ ${c.name} को Inactive (निष्क्रिय) किया गया`);
+        },
         openCustLedger: id => { ui.custLedgerId = id; renderCustomersTab(); },
         closeCustLedger: () => { ui.custLedgerId = ''; renderCustomersTab(); },
         openCustomerModal: (id = '') => {
@@ -3826,6 +4028,7 @@ function jsonOut_(obj, cb) {
           document.getElementById('cfOpenAmt').value = c ? (c.openingAmt || 0) : 0;
           document.getElementById('cfOpenType').value = c ? (c.openingType || 'due') : 'due';
           document.getElementById('cfOpenDate').value = c ? (c.openingDate || '') : '';
+          document.getElementById('cfActive').checked = c ? isCustActive(c) : true;
           document.getElementById('custModal').classList.remove('hidden');
         },
         saveCustomer: e => {
@@ -3843,7 +4046,8 @@ function jsonOut_(obj, cb) {
             eBuf: parseFloat(document.getElementById('cfEBuf').value) || 0,
             openingAmt: parseFloat(document.getElementById('cfOpenAmt').value) || 0,
             openingType: document.getElementById('cfOpenType').value,
-            openingDate: document.getElementById('cfOpenDate').value || ''
+            openingDate: document.getElementById('cfOpenDate').value || '',
+            active: Boolean(document.getElementById('cfActive').checked)
           };
           if (!obj.name) return;
           if (id) { const c = state.customers.find(x => x.id === id); if (c) Object.assign(c, obj); }
@@ -4056,7 +4260,6 @@ function jsonOut_(obj, cb) {
           const note = document.getElementById('pfNote').value.trim();
           if (amount <= 0) return;
 
-          // Allocate permanent year-wise serial receipt number (#GDF/2027-0001)
           const receiptNo = allocateReceiptNo(kind, date);
           const id = uid(kind === 'customer' ? 'pay' : (kind === 'supplier' ? 'spay' : 'epay'));
           const includeCur = kind === 'customer' ? document.getElementById('pfIncludeCurMonth').checked : false;
@@ -4076,12 +4279,10 @@ function jsonOut_(obj, cb) {
           toast(`✓ रसीद ${receiptNo} सेव हुई (${fmtINR(amount)})`);
           if (party) speakHindi(`${party.name}, ${Math.round(amount)} रुपये ${kind === 'customer' ? 'जमा' : 'भुगतान'} दर्ज हुआ`);
 
-          // Auto-open Receipt Modal right after save
           activeReceipt = { kind, payId: id, includeCurMonth: includeCur };
           renderReceiptModal();
           document.getElementById('receiptModal').classList.remove('hidden');
         },
-        // Deleting a payment NEVER decrements receiptCounters or renumbers other receipts!
         deletePayment: (kind, id) => {
           const list = getPayListByKind(kind);
           const target = list.find(p => p.id === id);
@@ -4114,7 +4315,7 @@ function jsonOut_(obj, cb) {
           toast('⏳ HD रसीद तैयार हो रही है...');
           const cv = await buildReceiptCanvas(rc);
           if (mode === 'png') cv.toBlob(b => shareOrDownloadFile(b, `receipt_${safeNo}.png`, rc.title, buildReceiptWaText(rc)), 'image/png');
-          else shareOrDownloadFile(canvasesToPdfBlob([cv], 595.28, 502.68), `receipt_${safeNo}.pdf`, rc.title + ' PDF', buildReceiptWaText(rc));
+          else shareOrDownloadFile(canvasesToPdfBlob([cv], 595.28, Math.round((cv.height / cv.width) * 595.28 * 100) / 100), `receipt_${safeNo}.pdf`, rc.title + ' PDF', buildReceiptWaText(rc));
         },
         printCurrentReceipt: () => {
           const el = document.getElementById('activeReceiptSheet'); if (!el) return;
@@ -4210,55 +4411,29 @@ function jsonOut_(obj, cb) {
         sendDueReminderWa: (custId, amt) => {
           const c = state.customers.find(x => x.id === custId); if (!c) return;
           const ph = (c.mobile || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
-          const txt = `नमस्कार *${c.name}* जी,\n*${state.settings.dairyName || DEFAULT_NAME}* से आपका दूध खाता बकाया *${fmtINR(amt)}* शेष है। कृपया सुविधा अनुसार भुगतान करने का कष्ट करें। धन्यवाद! 🙏`;
+          const txt = `नमस्कार *${c.name}* जी,\n*${state.settings.dairyName || DEFAULT_NAME}* से आपका दूध खाता बकाया *${fmtINR(amt)}* शेष है।${state.settings.upiId ? `\n💳 UPI ID: *${state.settings.upiId}*` : ''}\nकृपया सुविधा अनुसार भुगतान करने का कष्ट करें। धन्यवाद! 🙏`;
           window.open(`https://wa.me/${num}?text=${encodeURIComponent(txt)}`, '_blank');
         },
         exportDueCsv: () => {
           const d = computeDuesLists();
-          const rows = [['Section', 'Name', 'Mobile', 'OpeningDate', 'PrevOrOldRemaining', 'PaidInCurrentMonth', 'DueAmount', 'TotalBalance']];
-          d.recvList.forEach(x => rows.push([
-            'Receivable(Customer)', x.party.name, x.party.mobile || '', x.party.openingDate || '',
-            ui.dueFilter === 'prevMonthEnd' ? (x.rangeOrig || 0) : (x.oldRem || 0),
-            ui.dueFilter === 'prevMonthEnd' ? (x.rangePaid || 0) : 0,
-            x.amt, x.totalBal
-          ]));
-          d.payList.forEach(x => rows.push([
-            x.kind === 'supplier' ? 'Payable(Supplier)' : 'Payable(ExpenseParty)', x.party.name, x.party.mobile || '', x.party.openingDate || '',
-            ui.dueFilter === 'prevMonthEnd' ? (x.prevRaw || 0) : '',
-            ui.dueFilter === 'prevMonthEnd' ? (x.curMonthPays || 0) : '',
-            x.amt, x.totalBal
-          ]));
+          const rows = [['Section', 'Name', 'Mobile', 'OpeningDate', 'Amount', 'PrevOrOldBalance', 'TotalBalance']];
+          d.recvList.forEach(x => rows.push(['Receivable(Customer)', x.party.name, x.party.mobile || '', x.party.openingDate || '', x.amt, x.oldRem || 0, x.totalBal]));
+          d.payList.forEach(x => rows.push([x.kind === 'supplier' ? 'Payable(Supplier)' : 'Payable(ExpenseParty)', x.party.name, x.party.mobile || '', x.party.openingDate || '', x.amt, x.prevRawDue || 0, x.totalBal]));
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `dues_${ui.dueFilter}_${todayISO()}.csv`);
         },
         printDueReport: () => {
           const d = computeDuesLists();
-          const isPrevEnd = ui.dueFilter === 'prevMonthEnd';
-          const showExtraCols = ui.dueFilter !== 'all' && ui.dueFilter !== 'opening' && !isPrevEnd;
-          const noteText = isPrevEnd
-            ? 'नोट: पिछले महीने की अंतिम तारीख तक का बकाया दिखाया गया है, इस महीने प्राप्त जमा/भुगतान घटाकर (चालू माह बिक्री/खरीद शामिल नहीं)।'
-            : 'नोट: ग्राहक की जमा राशि पहले पुराने/ओपनिंग बकाया से घटाई गई है (FIFO)।';
-          const recvHead = isPrevEnd
-            ? '<tr><th>नाम</th><th>मोबाइल</th><th>पिछला बकाया</th><th>इस माह जमा</th><th>बकाया (पिछले माह तक)</th><th>कुल शेष</th></tr>'
-            : `<tr><th>नाम</th><th>मोबाइल</th><th>${showExtraCols ? 'पुराना शेष' : 'ओपनिंग तारीख'}</th><th>${showExtraCols ? 'अवधि बकाया' : 'राशि'}</th>${showExtraCols ? '<th>कुल शेष</th>' : ''}</tr>`;
-          const recvBody = d.recvList.length ? d.recvList.map(x => isPrevEnd
-            ? `<tr><td>${esc(x.party.name)}</td><td>${esc(x.party.mobile || '-')}</td><td>${fmtINR(x.rangeOrig)}</td><td>${fmtINR(x.rangePaid)}</td><td><b>${fmtINR(x.amt)}</b></td><td>${fmtINR(x.totalBal)}</td></tr>`
-            : `<tr><td>${esc(x.party.name)}</td><td>${esc(x.party.mobile || '-')}</td><td>${showExtraCols ? fmtINR(x.oldRem) : (x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-')}</td><td>${fmtINR(x.amt)}</td>${showExtraCols ? `<td>${fmtINR(x.totalBal)}</td>` : ''}</tr>`
-          ).join('') : `<tr><td colspan="${isPrevEnd ? 6 : (showExtraCols ? 5 : 4)}">कोई नहीं</td></tr>`;
-          const payHead = isPrevEnd
-            ? '<tr><th>प्रकार</th><th>नाम</th><th>पिछला देय</th><th>इस माह भुगतान</th><th>देय (पिछले माह तक)</th><th>कुल शेष</th></tr>'
-            : '<tr><th>प्रकार</th><th>नाम</th><th>ओपनिंग तारीख</th><th>राशि</th></tr>';
-          const payBody = d.payList.length ? d.payList.map(x => isPrevEnd
-            ? `<tr><td>${x.kind==='supplier'?'सप्लायर':'उधार खर्च'}</td><td>${esc(x.party.name)}</td><td>${fmtINR(x.prevRaw)}</td><td>${fmtINR(x.curMonthPays)}</td><td><b>${fmtINR(x.amt)}</b></td><td>${fmtINR(x.totalBal)}</td></tr>`
-            : `<tr><td>${x.kind==='supplier'?'सप्लायर':'उधार खर्च'}</td><td>${esc(x.party.name)}</td><td>${x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-'}</td><td>${fmtINR(x.amt)}</td></tr>`
-          ).join('') : `<tr><td colspan="${isPrevEnd ? 6 : 4}">कोई नहीं</td></tr>`;
+          const showExtraCols = ui.dueFilter !== 'all' && ui.dueFilter !== 'opening';
           const html = `<div class="html-bill-sheet">
             <h2 style="font-size:18px;font-weight:800;text-align:center;">${esc(state.settings.dairyName || DEFAULT_NAME)}</h2>
             <p style="text-align:center;font-size:12px;margin-bottom:4px;">बकाया भुगतान रिपोर्ट (${esc(d.label)}) — ${fmtDateIN(todayISO())}</p>
-            <p style="text-align:center;font-size:10.5px;color:#065f46;font-weight:700;margin-bottom:8px;">${noteText}</p>
+            <p style="text-align:center;font-size:10.5px;color:#065f46;font-weight:700;margin-bottom:8px;">कुल लेना: ${fmtINR(d.totRecv)} | कुल देना: ${fmtINR(d.totPay)} | शुद्ध अंतर: ${fmtINR(d.diff)}</p>
             <h3 style="font-size:13px;font-weight:800;margin-top:8px;">📥 ग्राहकों से लेना बाकी है (${fmtINR(d.totRecv)})</h3>
-            <table class="bill-grid-table"><thead>${recvHead}</thead><tbody>${recvBody}</tbody></table>
-            <h3 style="font-size:13px;font-weight:800;margin-top:12px;">📤 जिनको भुगतान करना है (${fmtINR(d.totPay)})</h3>
-            <table class="bill-grid-table"><thead>${payHead}</thead><tbody>${payBody}</tbody></table>
+            <table class="bill-grid-table"><thead><tr><th>नाम</th><th>मोबाइल</th><th>${showExtraCols ? (ui.dueFilter === 'prevMonthEnd' ? 'पिछला बकाया' : 'पुराना शेष') : 'ओपनिंग तारीख'}</th><th>${showExtraCols ? (ui.dueFilter === 'prevMonthEnd' ? 'शेष देय' : 'अवधि बकाया') : 'राशि'}</th>${showExtraCols ? '<th>कुल शेष</th>' : ''}</tr></thead>
+            <tbody>${d.recvList.map(x => `<tr><td>${esc(x.party.name)}</td><td>${esc(x.party.mobile || '-')}</td><td>${showExtraCols ? fmtINR(x.oldRem) : (x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-')}</td><td>${fmtINR(x.amt)}</td>${showExtraCols ? `<td>${fmtINR(x.totalBal)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${showExtraCols ? 5 : 4}">कोई नहीं</td></tr>`}</tbody></table>
+            <h3 style="font-size:13px;font-weight:800;margin-top:14px;">📤 जिनको भुगतान करना है (${fmtINR(d.totPay)})</h3>
+            <table class="bill-grid-table"><thead><tr><th>प्रकार</th><th>नाम</th><th>ओपनिंग तारीख</th><th>देय राशि</th></tr></thead>
+            <tbody>${d.payList.map(x => `<tr><td>${x.kind==='supplier'?'सप्लायर':'उधार खर्च'}</td><td>${esc(x.party.name)}</td><td>${x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-'}</td><td>${fmtINR(x.amt)}</td></tr>`).join('') || '<tr><td colspan="4">कोई नहीं</td></tr>'}</tbody></table>
           </div>`;
           document.getElementById('printArea').innerHTML = html; window.print();
         },
@@ -4284,7 +4459,7 @@ function jsonOut_(obj, cb) {
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `report_${ui.repFrom}_to_${ui.repTo}.csv`);
         },
 
-        // Settings, Shift, Receipt, Voice, Sync & Backup
+        // Settings, Logo, UPI/QR, Shift, Receipt, Voice, Sync & Backup
         saveSettings: e => {
           e.preventDefault();
           state.settings.dairyName = document.getElementById('setDairyName').value.trim() || DEFAULT_NAME;
@@ -4293,6 +4468,10 @@ function jsonOut_(obj, cb) {
           state.settings.address = document.getElementById('setAddress').value.trim();
           state.settings.cowRate = parseFloat(document.getElementById('setCowRate').value) || 55;
           state.settings.bufRate = parseFloat(document.getElementById('setBufRate').value) || 70;
+          const upiEl = document.getElementById('setUpiId');
+          const capEl = document.getElementById('setQrCaption');
+          if (upiEl) state.settings.upiId = upiEl.value.trim();
+          if (capEl) state.settings.qrCaption = capEl.value.trim();
           saveState(); renderAll(); toast('✓ सेटिंग्स सेव हो गईं');
         },
         uploadLogo: e => {
@@ -4311,6 +4490,58 @@ function jsonOut_(obj, cb) {
           r.readAsDataURL(f);
         },
         removeLogo: () => { state.settings.logoDataUrl = ''; cachedLogoImg = null; cachedLogoSrc = ''; saveState(); renderAll(); toast('लोगो हटाया गया'); },
+        uploadQr: e => {
+          const f = e.target.files[0]; if (!f) return;
+          const r = new FileReader();
+          r.onload = ev => {
+            const img = new Image();
+            img.onload = () => {
+              const maxSide = 380;
+              const ratio = Math.min(maxSide / (img.width || maxSide), maxSide / (img.height || maxSide), 1);
+              const w = Math.max(1, Math.round((img.width || maxSide) * ratio));
+              const h = Math.max(1, Math.round((img.height || maxSide) * ratio));
+              const c = document.createElement('canvas'); c.width = w; c.height = h;
+              const ctx = c.getContext('2d');
+              ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              let dataUrl = c.toDataURL('image/png');
+              if (dataUrl.length > 90000) dataUrl = c.toDataURL('image/jpeg', 0.88);
+              state.settings.qrDataUrl = dataUrl;
+              state.settings.qrEnabled = true;
+              if (!state.settings.qrCaption) state.settings.qrCaption = DEFAULT_QR_CAPTION;
+              cachedQrImg = null; cachedQrSrc = '';
+              saveState(); renderSettingsTab(); toast('✓ QR कोड अपलोड और चालू हो गया');
+            };
+            img.onerror = () => toast('⚠️ QR इमेज पढ़ी नहीं जा सकी');
+            img.src = ev.target.result;
+          };
+          r.readAsDataURL(f);
+          e.target.value = '';
+        },
+        removeQr: () => {
+          state.settings.qrDataUrl = '';
+          cachedQrImg = null; cachedQrSrc = '';
+          saveState(); renderSettingsTab(); toast('QR कोड हटाया गया');
+        },
+        toggleQrEnabled: on => {
+          state.settings.qrEnabled = Boolean(on);
+          if (on && state.settings.qrCaption == null) state.settings.qrCaption = DEFAULT_QR_CAPTION;
+          saveState(); renderSettingsTab();
+          toast(on ? '📲 QR कोड चालू — नीचे अपनी लाइन लिख सकते हैं' : 'QR कोड बंद किया गया');
+        },
+        previewQrCaptionLive: val => {
+          state.settings.qrCaption = val;
+          const el = document.getElementById('qrCaptionLivePreview');
+          if (el) el.textContent = String(val || '').trim() || DEFAULT_QR_CAPTION;
+        },
+        saveUpiQrSettings: (showMsg = true) => {
+          const upiEl = document.getElementById('setUpiId');
+          const capEl = document.getElementById('setQrCaption');
+          if (upiEl) state.settings.upiId = upiEl.value.trim();
+          if (capEl) state.settings.qrCaption = capEl.value.trim();
+          saveState();
+          if (showMsg) toast('✓ UPI ID और QR सेटिंग्स सेव हो गईं');
+        },
         toggleShiftEnabled: on => {
           state.settings.shiftEnabled = Boolean(on);
           ui.saleDrafts = {};
@@ -4326,9 +4557,14 @@ function jsonOut_(obj, cb) {
         testVoice: () => speakHindi(`${state.settings.dairyName || DEFAULT_NAME}, राजेश शर्मा, 500 रुपये जमा हुए`, true),
 
         toggleCloudSync: on => {
-          cloudCfg.enabled = on; saveCloudCfg(); updateCloudBadge(on ? 'live' : 'offline');
-          if (on) startAutoSyncLoop(); else clearInterval(cloudPullInterval);
-          toast(on ? '🟢 Smart 2-Way Live Sync चालू' : '📴 ऑफलाइन मोड');
+          cloudCfg.enabled = Boolean(on); saveCloudCfg();
+          if (on) {
+            if (cloudCfg.sheetUrl) { updateCloudBadge('syncing'); startAutoSyncLoop(); syncPullFromSheet(false, true); }
+            else updateCloudBadge('err');
+          } else {
+            clearInterval(cloudPullInterval); updateCloudBadge('offline');
+          }
+          toast(on ? (cloudCfg.sheetUrl ? '🟢 Smart 2-Way Live Sync चालू' : '⚠️ कृपया Google Sheet URL डालें') : '🔴 ऑफलाइन मोड');
         },
         smartConnectCloud,
         syncNowPush: () => { cloudCfg.sheetUrl = (document.getElementById('cSheetUrl')?.value || cloudCfg.sheetUrl).trim(); saveCloudCfg(); syncPushToSheet(true); },
@@ -4354,6 +4590,8 @@ function jsonOut_(obj, cb) {
               const p = JSON.parse(ev.target.result);
               if (p && Array.isArray(p.customers)) {
                 state = normalizeState(p);
+                cachedLogoImg = null; cachedLogoSrc = '';
+                cachedQrImg = null; cachedQrSrc = '';
                 ensureReceiptNumbers();
                 saveState(); renderAll(); toast('✓ बैकअप रिस्टोर हो गया (रसीद नंबर सुरक्षित)');
               } else toast('अमान्य बैकअप फाइल');
@@ -4367,9 +4605,9 @@ function jsonOut_(obj, cb) {
           state = defaultState();
           state.settings.mobile = '9829012345';
           state.customers = [
-            { id: 'c1', name: 'राजेश शर्मा', mobile: '9829011111', address: 'शास्त्री नगर', cowRate: 55, bufRate: 70, mCow: 1, mBuf: 1, eCow: 0, eBuf: 1, openingAmt: 450, openingType: 'due', openingDate: shiftISO(now, -30) },
-            { id: 'c2', name: 'सुनीता वर्मा', mobile: '9829022222', address: 'आदर्श कॉलोनी', cowRate: 55, bufRate: 70, mCow: 2, mBuf: 0, eCow: 1, eBuf: 0, openingAmt: 200, openingType: 'advance', openingDate: shiftISO(now, -25) },
-            { id: 'c3', name: 'महेश जाट', mobile: '9829033333', address: 'मुख्य बाज़ार', cowRate: 55, bufRate: 70, mCow: 0, mBuf: 2, eCow: 0, eBuf: 1.5, openingAmt: 0, openingType: 'due', openingDate: '' }
+            { id: 'c1', name: 'राजेश शर्मा', mobile: '9829011111', address: 'शास्त्री नगर', cowRate: 55, bufRate: 70, mCow: 1, mBuf: 1, eCow: 0, eBuf: 1, openingAmt: 450, openingType: 'due', openingDate: shiftISO(now, -30), active: true },
+            { id: 'c2', name: 'सुनीता वर्मा', mobile: '9829022222', address: 'आदर्श कॉलोनी', cowRate: 55, bufRate: 70, mCow: 2, mBuf: 0, eCow: 1, eBuf: 0, openingAmt: 200, openingType: 'advance', openingDate: shiftISO(now, -25), active: true },
+            { id: 'c3', name: 'महेश जाट', mobile: '9829033333', address: 'मुख्य बाज़ार', cowRate: 55, bufRate: 70, mCow: 0, mBuf: 2, eCow: 0, eBuf: 1.5, openingAmt: 0, openingType: 'due', openingDate: '', active: true }
           ];
           state.suppliers = [
             { id: 's1', name: 'रामलाल गोदारा', mobile: '9414055555', address: 'बीदासर', cowRate: 45, bufRate: 60, openingAmt: 1200, openingType: 'due', openingDate: shiftISO(now, -20) }
@@ -4394,34 +4632,48 @@ function jsonOut_(obj, cb) {
         },
         confirmResetAll: () => {
           openConfirm('सारा डेटा रीसेट करें?', 'सभी ग्राहक, बिक्री, खरीद, खर्च, रसीद नंबर और सेटिंग्स स्थायी रूप से मिट जाएंगी।', () => {
-            state = defaultState(); saveState(); renderAll(); toast('सारा डेटा रीसेट हो गया');
+            state = defaultState(); cachedLogoImg = null; cachedLogoSrc = ''; cachedQrImg = null; cachedQrSrc = '';
+            saveState(); renderAll(); toast('सारा डेटा रीसेट हो गया');
           });
         }
       };
 
-      document.getElementById('confOkBtn').addEventListener('click', () => {
-        document.getElementById('confirmModal').classList.add('hidden');
-        if (typeof confirmCb === 'function') confirmCb();
-      });
+      // ==================== BOOT & SAFETY HANDLERS ====================
+      function bootApp() {
+        try {
+          const okBtn = document.getElementById('confOkBtn');
+          if (okBtn) {
+            okBtn.addEventListener('click', () => {
+              document.getElementById('confirmModal').classList.add('hidden');
+              if (typeof confirmCb === 'function') confirmCb();
+            });
+          }
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && cloudCfg.enabled && cloudCfg.sheetUrl) {
+              syncPullFromSheet(false, true);
+            }
+          });
+          loadState();
+          renderAll();
+          if (cloudCfg.enabled && cloudCfg.sheetUrl) {
+            syncPullFromSheet(false, true);
+            startAutoSyncLoop();
+          }
+          if ('serviceWorker' in navigator && /^https?:$/i.test(window.location.protocol)) {
+            navigator.serviceWorker.register('./sw.js').catch(() => {});
+          }
+        } catch (err) {
+          console.error('Godara Dairy boot error:', err);
+          const dash = document.getElementById('tab-dashboard');
+          if (dash) dash.innerHTML = `<div class="glass-card p-6 text-center text-rose-700 font-bold text-sm">ऐप शुरू करने में त्रुटि आई। कृपया पेज रिफ्रेश करें।</div>`;
+        }
+      }
 
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && cloudCfg.enabled && cloudCfg.sheetUrl) {
-          syncPullFromSheet(false, true);
-        }
-      });
-
-      window.addEventListener('DOMContentLoaded', () => {
-        loadState();
-        renderAll();
-        if (cloudCfg.enabled && cloudCfg.sheetUrl) {
-          syncPullFromSheet(false, true);
-          startAutoSyncLoop();
-        }
-        // Register PWA Service Worker on http/https
-        if ('serviceWorker' in navigator && /^https?:$/i.test(window.location.protocol)) {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
-        }
-      });
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootApp);
+      } else {
+        bootApp();
+      }
     })();
   </script>
 </body>
