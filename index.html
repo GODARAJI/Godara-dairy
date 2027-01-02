@@ -865,7 +865,6 @@
             shiftBgTheme: true,
             shiftEnabled: true,
             receiptIncludeCurMonth: false,
-            autoShareReceiptPngOnSave: true,
             ledgerEntrySort: 'date_desc',
             cashSaleSort: 'date_desc',
             custListSort: 'custom',
@@ -6406,10 +6405,6 @@
               <span class="text-xs font-extrabold text-slate-800">🧾 ग्राहक जमा रसीद में डिफ़ॉल्ट "चालू माह का बकाया" जोड़ें</span>
               <input type="checkbox" ${s.receiptIncludeCurMonth ? 'checked' : ''} onchange="app.toggleReceiptCurMonthDefault(this.checked)" class="w-5 h-5 accent-emerald-700" />
             </label>
-            <label class="flex items-center justify-between gap-2 pt-2 border-t border-amber-200 cursor-pointer">
-              <span class="text-xs font-extrabold text-slate-800">📲 पेमेंट सेव होते ही HD रसीद फोटो का Share पॉप-अप खोलें</span>
-              <input type="checkbox" ${s.autoShareReceiptPngOnSave !== false ? 'checked' : ''} onchange="app.toggleAutoShareReceiptPng(this.checked)" class="w-5 h-5 accent-emerald-700" />
-            </label>
           </div>
 
           <!-- लेज़र एवं खातों का डिफ़ॉल्ट क्रम -->
@@ -7278,45 +7273,366 @@
           activeReceipt = { kind, payId: id, includeCurMonth: includeCur };
           renderReceiptModal();
           document.getElementById('receiptModal').classList.remove('hidden');
-
-          // पेमेंट सेव होते ही HD रसीद फोटो का Share/WhatsApp पॉप-अप खोलें (ग्राहक जमा पर, यदि सेटिंग चालू हो)
-          if (kind === 'customer' && state.settings.autoShareReceiptPngOnSave !== false) {
-            setTimeout(() => {
-              window.app.exportReceipt('png', true).catch(() => {});
-            }, 350);
-          }
         },
-        exportReceipt: async (mode, isAuto = false) => {
+        deletePayment: (kind, id) => {
+          const target = getPayListByKind(kind).find(p => p.id === id);
+          openConfirm('रसीद डिलीट करें?', `${target && target.receiptNo ? 'रसीद ' + target.receiptNo + ' हट जाएगी। ' : ''}बाकी सभी रशीदों के सीरियल नंबर बिल्कुल नहीं बदलेंगे।`, () => {
+            if (kind === 'supplier') state.supplierPayments = state.supplierPayments.filter(p => p.id !== id);
+            else if (kind === 'expense') state.expensePayments = state.expensePayments.filter(p => p.id !== id);
+            else state.payments = state.payments.filter(p => p.id !== id);
+            saveState(); renderActiveTab(); playSfx('delete');
+            speakHindi(buildVoicePhrase('delete', { name: target && target.receiptNo ? target.receiptNo : 'रसीद' }), false, 150, 'voiceOnDelete');
+            toast('रसीद हटाई गई (अन्य नंबर सुरक्षित)');
+          });
+        },
+        openReceiptById: (kind, payId) => {
+          activeReceipt = { kind, payId, includeCurMonth: Boolean(state.settings.receiptIncludeCurMonth) };
+          renderReceiptModal();
+          document.getElementById('receiptModal').classList.remove('hidden');
+        },
+        setReceiptIncludeCurMonth: on => {
+          if (!activeReceipt) return;
+          activeReceipt.includeCurMonth = Boolean(on);
+          state.settings.receiptIncludeCurMonth = Boolean(on);
+          saveState(); playSfx('click'); renderReceiptModal();
+        },
+        exportReceipt: async mode => {
           const rc = getReceiptContext(); if (!rc) return;
           const safeNo = rc.receiptNo.replace(/[#\/]/g, '_');
           if (mode === 'wa') {
             const ph = (rc.party.mobile || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
             window.open(`https://wa.me/${num}?text=${encodeURIComponent(buildReceiptWaText(rc))}`, '_blank'); return;
           }
-          if (!isAuto) toast('⏳ HD रसीद तैयार हो रही है...');
+          toast('⏳ HD रसीद तैयार हो रही है...');
           const cv = await buildReceiptCanvas(rc);
-          if (mode === 'png') {
-            const blob = await new Promise(resolve => cv.toBlob(resolve, 'image/png'));
-            if (!blob) return;
-            const filename = `receipt_${safeNo}.png`;
-            const waText = buildReceiptWaText(rc);
-            try {
-              const file = new File([blob], filename, { type: 'image/png' });
-              if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({ files: [file], title: rc.title, text: waText });
-                return;
-              }
-            } catch (e) {
-              if (e && e.name === 'AbortError') return;
-            }
-            if (!isAuto) {
-              downloadBlob(blob, filename);
-              toast(`📥 ${filename} डाउनलोड हो गई`);
-            } else {
-              toast('ℹ️ रसीद मोडल खुला है — HD फोटो/WhatsApp बटन से भेजें');
-            }
+          if (mode === 'png') cv.toBlob(b => shareOrDownloadFile(b, `receipt_${safeNo}.png`, rc.title, buildReceiptWaText(rc)), 'image/png');
+          else shareOrDownloadFile(canvasesToPdfBlob([cv], 595.28, Math.round((cv.height / cv.width) * 595.28 * 100) / 100), `receipt_${safeNo}.pdf`, rc.title + ' PDF', buildReceiptWaText(rc));
+        },
+        printCurrentReceipt: () => {
+          const el = document.getElementById('activeReceiptSheet'); if (!el) return;
+          document.getElementById('printArea').innerHTML = el.outerHTML; window.print();
+        },
+
+        // Expenses & Parties
+        selectExpCat: cid => { playSfx('click'); ui.expSelectedCat = cid; renderExpensesTab(); },
+        setExpMode: m => { playSfx('click'); ui.expMode = m; renderExpensesTab(); },
+        setExpParty: id => { ui.expPartyId = id; },
+        setExpMonth: m => { if (m) { ui.expMonth = m; renderExpensesTab(); } },
+        setExpFilter: f => { ui.expFilter = f; renderExpensesTab(); },
+        saveExpense: e => {
+          e.preventDefault();
+          const date = document.getElementById('expDateIn').value || todayISO();
+          const amount = parseFloat(document.getElementById('expAmtIn').value) || 0;
+          const note = document.getElementById('expNoteIn').value.trim();
+          if (amount <= 0) return;
+          if (ui.expMode === 'credit') {
+            const pid = document.getElementById('expPartySel')?.value || ui.expPartyId;
+            if (!pid) return toast('⚠️ उधार खर्च में पार्टी चुनना ज़रूरी है!');
+            state.expenses.push({ id: uid('exp'), date, cat: ui.expSelectedCat, mode: 'credit', partyId: pid, amount, note, paid: false });
           } else {
-            shareOrDownloadFile(canvasesToPdfBlob([cv], 595.28, Math.round((cv.height / cv.width) * 595.28 * 100) / 100), `receipt_${safeNo}.pdf`, rc.title + ' PDF', buildReceiptWaText(rc));
+            state.expenses.push({ id: uid('exp'), date, cat: ui.expSelectedCat, mode: 'cash', amount, note });
+          }
+          ui.expMonth = date.slice(0, 7);
+          saveState(); renderExpensesTab(); playSfx('save'); toast(`✓ खर्च सेव हुआ (${fmtINR(amount)})`);
+          speakHindi(buildVoicePhrase('expense', { catName: catInfo(ui.expSelectedCat).name, amount }), false, 200, 'voiceOnExpense');
+        },
+        deleteExpense: id => {
+          state.expenses = state.expenses.filter(x => x.id !== id);
+          saveState(); renderExpensesTab(); playSfx('delete');
+          speakHindi(buildVoicePhrase('delete', { name: 'खर्च' }), false, 150, 'voiceOnDelete');
+          toast('खर्च हटाया गया');
+        },
+        toggleExpensePaid: id => {
+          const ex = state.expenses.find(x => x.id === id); if (!ex) return;
+          ex.paid = !ex.paid; saveState(); renderExpensesTab(); playSfx(ex.paid ? 'payment' : 'click');
+          toast(ex.paid ? '✓ उधार खर्च चुकता चिन्हित किया गया' : 'उधार खर्च वापस बकाया किया गया');
+        },
+        openExpPartyLedger: id => { ui.expPartyLedgerId = id; if (ui.tab === 'expenses') renderExpensesTab(); },
+        closeExpPartyLedger: () => { ui.expPartyLedgerId = ''; renderExpensesTab(); },
+        openExpPartyModal: (id = '') => {
+          const ep = state.expenseParties.find(x => x.id === id);
+          document.getElementById('epModalTitle').textContent = ep ? 'पार्टी एडिट करें' : 'नई उधार खर्च पार्टी जोड़ें';
+          document.getElementById('epfId').value = ep ? ep.id : '';
+          document.getElementById('epfName').value = ep ? ep.name : '';
+          document.getElementById('epfMobile').value = ep ? (ep.mobile || '') : '';
+          document.getElementById('epfAddress').value = ep ? (ep.address || '') : '';
+          document.getElementById('epfOpenAmt').value = ep ? (ep.openingAmt || 0) : 0;
+          document.getElementById('epfOpenType').value = ep ? (ep.openingType || 'due') : 'due';
+          document.getElementById('epfOpenDate').value = ep ? (ep.openingDate || '') : '';
+          document.getElementById('expPartyModal').classList.remove('hidden');
+        },
+        saveExpenseParty: e => {
+          e.preventDefault();
+          const id = document.getElementById('epfId').value;
+          const obj = {
+            name: document.getElementById('epfName').value.trim(),
+            mobile: document.getElementById('epfMobile').value.trim(),
+            address: document.getElementById('epfAddress').value.trim(),
+            openingAmt: parseFloat(document.getElementById('epfOpenAmt').value) || 0,
+            openingType: document.getElementById('epfOpenType').value,
+            openingDate: document.getElementById('epfOpenDate').value || ''
+          };
+          if (!obj.name) return;
+          if (id) { const ep = state.expenseParties.find(x => x.id === id); if (ep) Object.assign(ep, obj); playSfx('update'); }
+          else { const newId = uid('ep'); state.expenseParties.push({ id: newId, ...obj }); ui.expPartyId = newId; ui.expMode = 'credit'; playSfx('save'); }
+          saveState(); document.getElementById('expPartyModal').classList.add('hidden'); renderExpensesTab(); toast('✓ पार्टी सेव हो गई');
+        },
+        confirmDeleteExpParty: id => {
+          const ep = state.expenseParties.find(x => x.id === id);
+          openConfirm('पार्टी हटाएं?', `${ep ? ep.name : ''} का पूरा लेज़र हट जाएगा।`, () => {
+            state.expenseParties = state.expenseParties.filter(x => x.id !== id);
+            state.expenses = state.expenses.filter(x => x.partyId !== id);
+            state.expensePayments = state.expensePayments.filter(x => x.partyId !== id);
+            saveState(); renderExpensesTab(); playSfx('delete'); toast('पार्टी हटाई गई');
+          });
+        },
+        exportExpensesCsv: () => {
+          const rows = [['Date', 'Category', 'Mode', 'Party', 'Amount', 'Note']];
+          state.expenses.filter(e => e.date.startsWith(ui.expMonth)).forEach(e => {
+            const p = e.partyId ? (state.expenseParties.find(x => x.id === e.partyId)?.name || '') : '';
+            rows.push([e.date, catInfo(e.cat).name, e.mode === 'credit' ? 'Credit' : 'Cash', p, e.amount, e.note || '']);
+          });
+          downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `expenses_${ui.expMonth}.csv`);
+        },
+
+        // Reports, Dues & Receipts Register
+        setRepSubTab: t => { playSfx('click'); ui.repSubTab = t; renderReportsTab(); },
+        setRepRange: (f, t) => { if (f) ui.repFrom = f; if (t) ui.repTo = t; renderReportsTab(); },
+        setDueFilter: f => { playSfx('click'); ui.dueFilter = f; renderReportsTab(); },
+        setDueCustomRange: (f, t) => { if (f) ui.dueCustomFrom = f; if (t) ui.dueCustomTo = t; renderReportsTab(); },
+        setDueSearch: v => { ui.dueSearch = v; const el = document.getElementById('dueListsContainer'); if (el) el.innerHTML = buildDueListsHtml(); },
+
+        // रसीद रजिस्टर (रिपोर्ट मेनू) नियंत्रण
+        setRcptKindFilter: k => {
+          playSfx('click'); ui.rcptKindFilter = k || 'all';
+          const el = document.getElementById('receiptsBodyContainer'); if (el) el.innerHTML = buildReceiptsReportHtml();
+        },
+        setRcptModeFilter: m => {
+          playSfx('click'); ui.rcptModeFilter = m || 'all';
+          const el = document.getElementById('receiptsBodyContainer'); if (el) el.innerHTML = buildReceiptsReportHtml();
+        },
+        setRcptPeriod: p => { playSfx('click'); ui.rcptPeriod = p || 'thisMonth'; renderReportsTab(); },
+        setRcptCustomRange: (f, t) => { if (f) ui.rcptFrom = f; if (t) ui.rcptTo = t; renderReportsTab(); },
+        setRcptSort: s => {
+          playSfx('click'); ui.rcptSort = s || 'date_desc';
+          const el = document.getElementById('receiptsBodyContainer'); if (el) el.innerHTML = buildReceiptsReportHtml();
+        },
+        setRcptSearch: v => {
+          ui.rcptSearch = v;
+          const el = document.getElementById('receiptsBodyContainer'); if (el) el.innerHTML = buildReceiptsReportHtml();
+        },
+        sendReceiptQuickWa: (kind, payId) => {
+          const prev = activeReceipt;
+          let rc = null;
+          try {
+            activeReceipt = { kind, payId, includeCurMonth: Boolean(state.settings.receiptIncludeCurMonth) };
+            rc = getReceiptContext();
+          } finally {
+            activeReceipt = prev;
+          }
+          if (!rc) return;
+          const ph = (rc.party.mobile || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
+          window.open(`https://wa.me/${num}?text=${encodeURIComponent(buildReceiptWaText(rc))}`, '_blank');
+        },
+        exportReceiptsCsv: () => {
+          try {
+            const d = computeReceiptsList();
+            const csvEsc = val => `"${String(val == null ? '' : val).replace(/"/g, '""')}"`;
+            const kindLabel = k => (k === 'customer' ? 'Customer Deposit' : (k === 'supplier' ? 'Supplier Payment' : 'Expense Payment'));
+            const rows = [['Receipt No', 'Type', 'Date', 'Name', 'Mobile', 'Mode', 'Amount', 'Note']];
+            d.items.forEach(x => rows.push([x.receiptNo, kindLabel(x.kind), x.date, x.partyName, x.mobile, x.mode, x.amount, x.note]));
+            downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.map(csvEsc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `receipts_${ui.rcptKindFilter}_${todayISO()}.csv`);
+            playSfx('save'); toast('✓ रसीद सूची CSV डाउनलोड हो गई');
+          } catch (err) { toast('⚠️ CSV बनाने में त्रुटि आई'); }
+        },
+        printReceiptsReport: () => {
+          try {
+            const d = computeReceiptsList();
+            const kLbl = k => (k === 'customer' ? 'ग्राहक जमा' : (k === 'supplier' ? 'सप्लायर भुगतान' : 'उधार खर्च भुगतान'));
+            const rowsHtml = d.items.length ? d.items.map((x, i) => `
+              <tr>
+                <td>${i + 1}</td>
+                <td style="font-family:monospace;font-weight:700;">${esc(x.receiptNo)}</td>
+                <td>${kLbl(x.kind)}</td>
+                <td>${fmtDateIN(x.date)}</td>
+                <td style="text-align:left;">${esc(x.partyName)}</td>
+                <td>${esc(x.mode)}</td>
+                <td style="text-align:right;font-weight:800;">${x.kind === 'customer' ? '+' : '−'}${fmtINR(x.amount)}</td>
+              </tr>`).join('') : '<tr><td colspan="7">कोई रसीद उपलब्ध नहीं</td></tr>';
+            const html = `<div class="html-bill-sheet">
+              <h2 style="font-size:18px;font-weight:800;text-align:center;">${esc(state.settings.dairyName || DEFAULT_NAME)}</h2>
+              <p style="text-align:center;font-size:12px;margin-bottom:4px;"><b>जमा एवं भुगतान रसीद रजिस्टर (${esc(d.label)})</b> — ${fmtDateIN(todayISO())}</p>
+              <p style="text-align:center;font-size:11px;color:#065f46;font-weight:700;margin-bottom:8px;">
+                ग्राहक जमा: ${fmtINR(d.sums.customer)} (${d.counts.customer}) | सप्लायर भुगतान: ${fmtINR(d.sums.supplier)} (${d.counts.supplier}) | उधार खर्च: ${fmtINR(d.sums.expense)} (${d.counts.expense}) | शुद्ध रोकड़: ${fmtINR(d.sums.net)}
+              </p>
+              <table class="bill-grid-table">
+                <thead><tr><th>#</th><th>रसीद सं.</th><th>प्रकार</th><th>तारीख</th><th>नाम</th><th>माध्यम</th><th>राशि</th></tr></thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>`;
+            document.getElementById('printArea').innerHTML = html;
+            window.print();
+          } catch (err) { toast('⚠️ प्रिंट तैयार करने में त्रुटि आई'); }
+        },
+
+        // Customer Analytics
+        setAnalyticsView: v => { playSfx('click'); ui.analyticsView = v; renderReportsTab(); },
+        setAnalyticsPeriod: p => { playSfx('click'); ui.analyticsPeriod = p; renderReportsTab(); },
+        setAnalyticsCustomRange: (f, t) => { if (f) ui.analyticsFrom = f; if (t) ui.analyticsTo = t; renderReportsTab(); },
+        setAnalyticsSearch: v => { ui.analyticsSearch = v; const el = document.getElementById('analyticsBodyContainer'); if (el) el.innerHTML = buildAnalyticsBodyHtml(); },
+        setAnalyticsAgingFilter: f => {
+          playSfx('click'); ui.analyticsAgingFilter = ui.analyticsAgingFilter === f ? 'all' : f;
+          const el = document.getElementById('analyticsBodyContainer'); if (el) el.innerHTML = buildAnalyticsBodyHtml();
+        },
+        setAnalyticsPunctSort: m => {
+          playSfx('click'); ui.analyticsPunctSort = m || 'score_desc';
+          const el = document.getElementById('analyticsBodyContainer'); if (el) el.innerHTML = buildAnalyticsBodyHtml();
+        },
+        setAnalyticsBuyerSort: m => {
+          playSfx('click'); ui.analyticsBuyerSort = m || 'ltr_desc';
+          const el = document.getElementById('analyticsBodyContainer'); if (el) el.innerHTML = buildAnalyticsBodyHtml();
+        },
+        setAnalyticsInactiveDays: n => {
+          playSfx('click'); ui.analyticsInactiveDays = Math.max(1, Number(n) || 7);
+          const el = document.getElementById('analyticsBodyContainer'); if (el) el.innerHTML = buildAnalyticsBodyHtml();
+        },
+        openCustLedgerFromReport: custId => { ui.custLedgerId = custId; switchTab('customers'); },
+        sendCheckInWa: custId => {
+          const c = state.customers.find(x => x.id === custId); if (!c) return;
+          const ph = (c.mobile || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
+          const txt = `नमस्कार *${c.name}* जी,\n*${state.settings.dairyName || DEFAULT_NAME}* की ओर से सादर प्रणाम। पिछले कुछ दिनों से आपकी दूध सेवा बंद है—यदि आपको पुनः ताज़ा दूध चाहिए तो कृपया बताएं। धन्यवाद! 🙏`;
+          window.open(`https://wa.me/${num}?text=${encodeURIComponent(txt)}`, '_blank');
+        },
+        exportAnalyticsCsv: () => {
+          try {
+            const v = ui.analyticsView || 'aging';
+            const csvEsc = val => `"${String(val == null ? '' : val).replace(/"/g, '""')}"`;
+            let rows = [], fname = `analytics_${v}_${todayISO()}.csv`;
+            if (v === 'aging') {
+              const d = computeAgingData();
+              rows.push(['Name', 'Mobile', '0-30 Days', '31-60 Days', '61-90 Days', '90+ Days', 'Total Due', 'Oldest Date', 'Age Days']);
+              d.items.forEach(x => rows.push([x.party.name, x.party.mobile || '', x.b0, x.b31, x.b61, x.b90, x.total, x.oldestDate || 'Undated', x.maxDays >= 999 ? '90+' : x.maxDays]));
+            } else if (v === 'punctuality') {
+              const d = computePunctualityData();
+              rows.push(['Rank', 'Name', 'Mobile', 'Score(100)', 'Badge', 'Avg Pay Day', 'Avg Clear Days', 'Collection %', 'Total Paid', 'Last Pay Date']);
+              d.items.forEach((x, i) => rows.push([i + 1, x.party.name, x.party.mobile || '', x.score, x.badge, x.avgPayDay ?? '', x.avgClearDays ?? '', x.collectionRatio, x.totalPaid, x.lastPayDate || '']));
+            } else if (v === 'topBuyers') {
+              const d = computeTopBuyersData();
+              rows.push(['Rank', 'Name', 'Mobile', 'Cow(L)', 'Buffalo(L)', 'Total(L)', 'Share %', 'Amount(Rs)', 'Active Days', 'Avg L/Day']);
+              d.items.forEach((x, i) => rows.push([i + 1, x.party.name, x.party.mobile || '', x.cowQty, x.bufQty, x.totalLtr, x.sharePct, x.totalAmt, x.activeDays, x.avgPerDay]));
+            } else {
+              const d = computeInactiveAndTrendData();
+              rows.push(['Name', 'Mobile', 'Status', 'Last Sale Date', 'Days Inactive', 'Current Balance']);
+              d.inactive.forEach(x => rows.push([x.party.name, x.party.mobile || '', x.active ? 'Active' : 'Inactive', x.lastDate || 'Never', x.daysSince >= 9999 ? 'No Sale' : x.daysSince, x.bal]));
+            }
+            downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.map(csvEsc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), fname);
+            playSfx('save'); toast('✓ CSV डाउनलोड हो गई');
+          } catch (err) { toast('⚠️ CSV बनाने में त्रुटि आई'); }
+        },
+        printAnalyticsReport: () => {
+          try {
+            const v = ui.analyticsView || 'aging';
+            let title = 'ग्राहक विश्लेषण', bodyHtml = '';
+            if (v === 'aging') {
+              const d = computeAgingData();
+              title = 'ग्राहक बकाया एजिंग रिपोर्ट (FIFO आधार)';
+              bodyHtml = `<p style="text-align:center;font-size:11px;margin-bottom:8px;">कुल: ${fmtINR(d.totals.all)} | 0-30 दिन: ${fmtINR(d.totals.b0)} | 31-60 दिन: ${fmtINR(d.totals.b31)} | 61-90 दिन: ${fmtINR(d.totals.b61)} | 90+ दिन: ${fmtINR(d.totals.b90)}</p>
+                <table class="bill-grid-table"><thead><tr><th>नाम</th><th>0-30 दिन</th><th>31-60 दिन</th><th>61-90 दिन</th><th>90+ दिन</th><th>कुल बकाया</th><th>उम्र</th></tr></thead>
+                <tbody>${d.items.map(x => `<tr><td>${esc(x.party.name)}</td><td>${fmtINR(x.b0)}</td><td>${fmtINR(x.b31)}</td><td>${fmtINR(x.b61)}</td><td>${fmtINR(x.b90)}</td><td><b>${fmtINR(x.total)}</b></td><td>${x.hasUndatedOpen && !x.oldestDate ? 'बिना तारीख' : x.maxDays + ' दिन'}</td></tr>`).join('') || '<tr><td colspan="7">कोई नहीं</td></tr>'}</tbody></table>`;
+            } else if (v === 'punctuality') {
+              const d = computePunctualityData();
+              title = 'समय पर / सबसे पहले जमा करने वाले ग्राहक';
+              bodyHtml = `<table class="bill-grid-table"><thead><tr><th>#</th><th>नाम</th><th>स्कोर</th><th>श्रेणी</th><th>औसत तारीख</th><th>औसत चुकता दिन</th><th>वसूली %</th><th>कुल जमा</th></tr></thead>
+                <tbody>${d.items.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.party.name)}</td><td><b>${x.score}/100</b></td><td>${esc(x.badge)}</td><td>${x.avgPayDay != null ? 'ता. ' + x.avgPayDay : '-'}</td><td>${x.avgClearDays != null ? x.avgClearDays + ' दिन' : '-'}</td><td>${x.collectionRatio}%</td><td>${fmtINR(x.totalPaid)}</td></tr>`).join('') || '<tr><td colspan="8">कोई नहीं</td></tr>'}</tbody></table>`;
+            } else if (v === 'topBuyers') {
+              const d = computeTopBuyersData();
+              title = `सर्वाधिक दूध खरीदने वाले ग्राहक (${d.label})`;
+              bodyHtml = `<p style="text-align:center;font-size:11px;margin-bottom:8px;">कुल दूध: ${fmtQty(d.grandLtr)} L | कुल बिक्री: ${fmtINR(d.grandAmt)} | सक्रिय ग्राहक: ${d.buyerCount}</p>
+                <table class="bill-grid-table"><thead><tr><th>#</th><th>नाम</th><th>गाय (L)</th><th>भैंस (L)</th><th>कुल (L)</th><th>हिस्सा %</th><th>राशि</th><th>औसत L/दिन</th></tr></thead>
+                <tbody>${d.items.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.party.name)}</td><td>${fmtQty(x.cowQty)}</td><td>${fmtQty(x.bufQty)}</td><td><b>${fmtQty(x.totalLtr)}</b></td><td>${x.sharePct}%</td><td>${fmtINR(x.totalAmt)}</td><td>${fmtQty(x.avgPerDay)}</td></tr>`).join('') || '<tr><td colspan="8">कोई नहीं</td></tr>'}</tbody></table>`;
+            } else {
+              const d = computeInactiveAndTrendData();
+              title = `निष्क्रिय ग्राहक (${d.minDays}+ दिन से खरीद बंद)`;
+              bodyHtml = `<table class="bill-grid-table"><thead><tr><th>नाम</th><th>मोबाइल</th><th>स्थिति</th><th>आखिरी बिक्री</th><th>बंद दिन</th><th>शेष बकाया</th></tr></thead>
+                <tbody>${d.inactive.map(x => `<tr><td>${esc(x.party.name)}</td><td>${esc(x.party.mobile || '-')}</td><td>${x.active ? 'Active' : 'Inactive'}</td><td>${x.lastDate ? fmtDateIN(x.lastDate) : 'कभी नहीं'}</td><td>${x.daysSince >= 9999 ? '-' : x.daysSince + ' दिन'}</td><td>${fmtINR(x.bal)}</td></tr>`).join('') || '<tr><td colspan="6">कोई नहीं</td></tr>'}</tbody></table>`;
+            }
+            document.getElementById('printArea').innerHTML = `<div class="html-bill-sheet"><h2 style="font-size:18px;font-weight:800;text-align:center;">${esc(state.settings.dairyName || DEFAULT_NAME)}</h2><p style="text-align:center;font-size:12px;margin-bottom:8px;"><b>${esc(title)}</b> — ${fmtDateIN(todayISO())}</p>${bodyHtml}</div>`;
+            window.print();
+          } catch (err) { toast('⚠️ प्रिंट तैयार करने में त्रुटि आई'); }
+        },
+        sendDueReminderWa: (custId, amt) => {
+          const c = state.customers.find(x => x.id === custId); if (!c) return;
+          const ph = (c.mobile || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
+          const txt = `नमस्कार *${c.name}* जी,\n*${state.settings.dairyName || DEFAULT_NAME}* से आपका दूध खाता बकाया *${fmtINR(amt)}* शेष है।${state.settings.upiId ? `\n💳 UPI ID: *${state.settings.upiId}*` : ''}\nकृपया सुविधा अनुसार भुगतान करने का कष्ट करें। धन्यवाद! 🙏`;
+          window.open(`https://wa.me/${num}?text=${encodeURIComponent(txt)}`, '_blank');
+        },
+        exportDueCsv: () => {
+          const d = computeDuesLists();
+          const rows = [['Section', 'Name', 'Mobile', 'OpeningDate', 'Amount', 'PrevOrOldBalance', 'TotalBalance']];
+          d.recvList.forEach(x => rows.push(['Receivable(Customer)', x.party.name, x.party.mobile || '', x.party.openingDate || '', x.amt, x.oldRem || 0, x.totalBal]));
+          d.payList.forEach(x => rows.push([x.kind === 'supplier' ? 'Payable(Supplier)' : 'Payable(ExpenseParty)', x.party.name, x.party.mobile || '', x.party.openingDate || '', x.amt, x.prevRawDue || 0, x.totalBal]));
+          downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `dues_${ui.dueFilter}_${todayISO()}.csv`);
+        },
+        printDueReport: () => {
+          const d = computeDuesLists();
+          const showExtraCols = ui.dueFilter !== 'all' && ui.dueFilter !== 'opening';
+          const html = `<div class="html-bill-sheet">
+            <h2 style="font-size:18px;font-weight:800;text-align:center;">${esc(state.settings.dairyName || DEFAULT_NAME)}</h2>
+            <p style="text-align:center;font-size:12px;margin-bottom:4px;">बकाया भुगतान रिपोर्ट (${esc(d.label)}) — ${fmtDateIN(todayISO())}</p>
+            <p style="text-align:center;font-size:10.5px;color:#065f46;font-weight:700;margin-bottom:8px;">कुल लेना: ${fmtINR(d.totRecv)} | कुल देना: ${fmtINR(d.totPay)} | शुद्ध अंतर: ${fmtINR(d.diff)}</p>
+            <h3 style="font-size:13px;font-weight:800;margin-top:8px;">📥 ग्राहकों से लेना बाकी है (${fmtINR(d.totRecv)})</h3>
+            <table class="bill-grid-table"><thead><tr><th>नाम</th><th>मोबाइल</th><th>${showExtraCols ? (ui.dueFilter === 'prevMonthEnd' ? 'पिछला बकाया' : 'पुराना शेष') : 'ओपनिंग तारीख'}</th><th>${showExtraCols ? (ui.dueFilter === 'prevMonthEnd' ? 'शेष देय' : 'अवधि बकाया') : 'राशि'}</th>${showExtraCols ? '<th>कुल शेष</th>' : ''}</tr></thead>
+            <tbody>${d.recvList.map(x => `<tr><td>${esc(x.party.name)}</td><td>${esc(x.party.mobile || '-')}</td><td>${showExtraCols ? fmtINR(x.oldRem) : (x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-')}</td><td>${fmtINR(x.amt)}</td>${showExtraCols ? `<td>${fmtINR(x.totalBal)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${showExtraCols ? 5 : 4}">कोई नहीं</td></tr>`}</tbody></table>
+            <h3 style="font-size:13px;font-weight:800;margin-top:14px;">📤 जिनको भुगतान करना है (${fmtINR(d.totPay)})</h3>
+            <table class="bill-grid-table"><thead><tr><th>प्रकार</th><th>नाम</th><th>ओपनिंग तारीख</th><th>देय राशि</th></tr></thead>
+            <tbody>${d.payList.map(x => `<tr><td>${x.kind==='supplier'?'सप्लायर':'उधार खर्च'}</td><td>${esc(x.party.name)}</td><td>${x.party.openingDate ? fmtDateIN(x.party.openingDate) : '-'}</td><td>${fmtINR(x.amt)}</td></tr>`).join('') || '<tr><td colspan="4">कोई नहीं</td></tr>'}</tbody></table>
+          </div>`;
+          document.getElementById('printArea').innerHTML = html; window.print();
+        },
+        openReportBillModal: async () => {
+          toast('⏳ HD रिपोर्ट तैयार हो रही है...');
+          const res = await buildReportCanvas();
+          showRepBillModal({ canvases: [res.canvas], text: res.text, fileBase: `report_${ui.repFrom}_to_${ui.repTo}`, title: 'लाभ-हानि सारांश रिपोर्ट' });
+        },
+        openGenericReportModal: async kind => {
+          try {
+            toast('⏳ HD रिपोर्ट तैयार हो रही है...');
+            let data = null;
+            if (kind === 'dues') data = await buildDuesReportCanvases();
+            else if (kind === 'receipts') data = await buildReceiptsReportCanvases();
+            else if (kind === 'analytics') data = await buildAnalyticsReportCanvases();
+            else {
+              const res = await buildReportCanvas();
+              data = { canvases: [res.canvas], text: res.text, fileBase: `report_${ui.repFrom}`, title: 'लाभ-हानि रिपोर्ट' };
+            }
+            if (data) showRepBillModal(data);
+          } catch (err) {
+            toast('⚠️ रिपोर्ट फोटो/PDF बनाने में त्रुटि आई');
+          }
+        },
+        shareReportBill: async mode => {
+          if (!cachedRepBill || !cachedRepBill.canvases || !cachedRepBill.canvases.length) return;
+          const base = cachedRepBill.fileBase || `report_${todayISO()}`;
+          if (mode === 'text') {
+            const ph = (document.getElementById('repWaPhone').value || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
+            window.open(`https://wa.me/${num}?text=${encodeURIComponent(cachedRepBill.text)}`, '_blank');
+            return;
+          }
+          if (mode === 'pdf' || mode === 'pdf_download') {
+            const pdfBlob = canvasesToPdfBlob(cachedRepBill.canvases);
+            if (mode === 'pdf_download') { downloadBlob(pdfBlob, `${base}.pdf`); toast('✓ PDF डाउनलोड हो गई'); }
+            else await shareOrDownloadFile(pdfBlob, `${base}.pdf`, cachedRepBill.title || 'डेयरी रिपोर्ट PDF', cachedRepBill.text);
+            return;
+          }
+          // PNG शेयर या डाउनलोड (1 या एकाधिक पेज)
+          const pngItems = await Promise.all(cachedRepBill.canvases.map((cv, idx) => new Promise(res => {
+            cv.toBlob(blob => res({ blob, filename: cachedRepBill.canvases.length > 1 ? `${base}_p${idx + 1}.png` : `${base}.png` }), 'image/png');
+          })));
+          if (mode === 'png_download') {
+            pngItems.forEach(it => downloadBlob(it.blob, it.filename));
+            toast(`✓ ${pngItems.length} PNG फोटो डाउनलोड हो गई`);
+          } else {
+            await shareOrDownloadFiles(pngItems, cachedRepBill.title || 'डेयरी रिपोर्ट', cachedRepBill.text);
           }
         },
 
@@ -7525,7 +7841,6 @@
           toast(on ? '🌅🌆 शिफ्ट सिस्टम चालू किया गया' : '📅 प्रतिदिन 1 एंट्री मोड चालू (शिफ्ट बंद)');
         },
         toggleReceiptCurMonthDefault: on => { state.settings.receiptIncludeCurMonth = Boolean(on); saveState(); playSfx('click'); toast(on ? '✓ रसीद में चालू माह जुड़ेगा' : 'रसीद में चालू माह शामिल नहीं होगा'); },
-        toggleAutoShareReceiptPng: on => { state.settings.autoShareReceiptPngOnSave = Boolean(on); saveState(); playSfx('click'); toast(on ? '✓ पेमेंट सेव होते ही HD फोटो पॉप-अप खुलेगा' : 'ऑटो HD फोटो पॉप-अप बंद'); },
         toggleShiftBg: on => { state.settings.shiftBgTheme = Boolean(on); saveState(); updateShiftBodyBg(); playSfx('click'); toast(on ? '🎨 शिफ्ट रंग चालू' : 'शिफ्ट रंग बंद'); },
 
         // Voice Controls
