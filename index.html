@@ -70,6 +70,58 @@
     .bill-grid-table tr.row-pay td { background: #dcfce7 !important; color: #166534 !important; font-weight: 800; }
     .bill-grid-table tfoot td { background: #064e3b; color: #ffffff; font-weight: 800; padding: 6px 4px; }
 
+    /* अतिरिक्त बिल फॉर्मेट: पुराना क्लासिक 2-कॉलम, प्रीमियम इनवॉइस एवं कॉम्पैक्ट थर्मल स्लिप */
+    .classic-grid-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    .classic-grid-table th, .classic-grid-table td {
+      border: 1px solid #64748b;
+      padding: 2.5px 3px;
+      text-align: center;
+      font-size: 10px;
+    }
+    .classic-grid-table thead th {
+      background: #dcfce7;
+      color: #064e3b;
+      font-weight: 800;
+    }
+    .classic-grid-table thead th.cls-morn { background: #fef3c7; color: #92400e; }
+    .classic-grid-table thead th.cls-even { background: #e0e7ff; color: #312e81; }
+    .classic-grid-table tbody tr:nth-child(even) { background: #f8fafc; }
+
+    .inv-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .inv-table th, .inv-table td {
+      border: 1px solid #cbd5e1;
+      padding: 6px 8px;
+    }
+    .inv-table thead th {
+      background: #0f172a;
+      color: #ffffff;
+      font-weight: 800;
+    }
+
+    .thermal-slip-sheet {
+      background: #ffffff;
+      border: 1.5px dashed #334155;
+      border-radius: 10px;
+      padding: 12px 10px;
+      max-width: 340px;
+      margin: 0 auto;
+      color: #0f172a;
+      font-size: 11px;
+      font-family: 'Noto Sans Devanagari', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .thermal-sep {
+      border-top: 1px dashed #475569;
+      margin: 7px 0;
+    }
+
     /* चमकने वाला LED सिंक इंडिकेटर (हरा = ऑनलाइन, लाल = ऑफलाइन/त्रुटि, पीला = सिंक) */
     @keyframes ledPulse {
       0%, 100% { transform: scale(1); opacity: 1; }
@@ -111,6 +163,11 @@
       #printArea .bill-grid-table thead th.shift-even, #printArea .bill-grid-table thead th.sub-type-morn,
       #printArea .bill-grid-table thead th.sub-type-even { background: #e2e8f0 !important; color: #000000 !important; font-weight: 800 !important; }
       #printArea .bill-grid-table tfoot td { background: #e2e8f0 !important; color: #000000 !important; border: 1.5px solid #000000 !important; font-weight: 800 !important; }
+      #printArea .classic-grid-table th, #printArea .classic-grid-table td,
+      #printArea .inv-table th, #printArea .inv-table td { border: 1px solid #1e293b !important; color: #000000 !important; }
+      #printArea .classic-grid-table thead th, #printArea .classic-grid-table thead th.cls-morn,
+      #printArea .classic-grid-table thead th.cls-even, #printArea .inv-table thead th { background: #e2e8f0 !important; color: #000000 !important; font-weight: 800 !important; }
+      #printArea .thermal-slip-sheet { border: 1px dashed #000000 !important; box-shadow: none !important; max-width: 80mm !important; padding: 3mm !important; }
       @page { size: A4 portrait; margin: 6mm; }
     }
   </style>
@@ -780,6 +837,7 @@
             qrDataUrl: '',
             qrEnabled: false,
             qrCaption: DEFAULT_QR_CAPTION,
+            billFormat: 'modern', // 'modern' | 'classic' | 'invoice' | 'thermal'
             autoFillPrevDay: false,
             // बोलने वाला साउंड (7 हिन्दी बोली मोड + 10 आवाज़ शैलियाँ)
             voiceEnabled: true,
@@ -1308,6 +1366,9 @@
         }
         if (!next.settings.tagline) next.settings.tagline = DEFAULT_TAGLINE;
         if (next.settings.qrCaption == null) next.settings.qrCaption = DEFAULT_QR_CAPTION;
+        if (!['modern', 'classic', 'invoice', 'thermal'].includes(next.settings.billFormat)) {
+          next.settings.billFormat = 'modern';
+        }
         return next;
       }
 
@@ -2085,6 +2146,7 @@
         }).join('');
       }
 
+      // दैनिक बिक्री टैब (नियमित उधार बिक्री, नकद फॉर्म और नकद बिक्री खाता)
       function renderSalesTab() {
         updateShiftBodyBg();
         const sOn = shiftOn();
@@ -2280,6 +2342,7 @@
         }).join('');
       }
 
+      // ग्राहक सूची एवं व्यक्तिगत पूरा खाता (लेज़र)
       function renderCustomersTab() {
         if (ui.custLedgerId) {
           const c = state.customers.find(x => x.id === ui.custLedgerId);
@@ -2376,7 +2439,14 @@
         `;
       }
 
-      // ==================== TAB 4: BILLS (SHIFT ON / OFF + UPI QR AWARE) ====================
+      // ==================== TAB 4: BILLS (4 फॉर्मेट: वर्तमान टेबल, क्लासिक 2-कॉलम, प्रीमियम इनवॉइस, थर्मल स्लिप) ====================
+      const BILL_FORMATS = [
+        { id: 'modern',  icon: '🧾', name: 'वर्तमान टेबल फॉर्मेट', desc: 'तारीख-वार रंगीन एकल तालिका (मौजूदा)' },
+        { id: 'classic', icon: '📜', name: 'पुराना क्लासिक (2-कॉलम)', desc: 'मासिक कार्ड (ता. 1–15 | 16–31) व औसत दर' },
+        { id: 'invoice', icon: '📋', name: 'प्रीमियम इनवॉइस', desc: 'बिल नंबर, सारांश तालिका व संक्षिप्त दैनिक लॉग' },
+        { id: 'thermal', icon: '🎟️', name: 'कॉम्पैक्ट थर्मल स्लिप', desc: 'WhatsApp व छोटे स्लिप प्रिंटर हेतु बेस्ट' }
+      ];
+
       function computePartyBillData(kind, partyId, fromD, toD) {
         const isSup = kind === 'supplier';
         const party = isSup ? state.suppliers.find(x => x.id === partyId) : state.customers.find(x => x.id === partyId);
@@ -2392,13 +2462,18 @@
 
         const dayMap = {};
         let totMCow = 0, totMBuf = 0, totECow = 0, totEBuf = 0, periodBillAmt = 0;
+        let cowAmt = 0, bufAmt = 0;
         periodEntries.forEach(e => {
           if (!dayMap[e.date]) dayMap[e.date] = { date: e.date, mCow: 0, mBuf: 0, eCow: 0, eBuf: 0, amt: 0 };
           const cq = Number(e.cowQty) || 0, bq = Number(e.bufQty) || 0, am = Number(e.amount) || 0;
+          const cr = Number(e.cowRate) || Number(party.cowRate) || Number(state.settings.cowRate) || 0;
+          const br = Number(e.bufRate) || Number(party.bufRate) || Number(state.settings.bufRate) || 0;
           if (e.shift === 'evening') { dayMap[e.date].eCow += cq; dayMap[e.date].eBuf += bq; totECow += cq; totEBuf += bq; }
           else { dayMap[e.date].mCow += cq; dayMap[e.date].mBuf += bq; totMCow += cq; totMBuf += bq; }
           dayMap[e.date].amt += am;
           periodBillAmt += am;
+          cowAmt += cq * cr;
+          bufAmt += bq * br;
         });
 
         const totalPaid = periodPays.reduce((a, b) => a + (Number(b.amount) || 0), 0);
@@ -2416,19 +2491,27 @@
         const totCow = Math.round((totMCow + totECow) * 100) / 100;
         const totBuf = Math.round((totMBuf + totEBuf) * 100) / 100;
         const totMilk = Math.round((totCow + totBuf) * 100) / 100;
+        cowAmt = Math.round(cowAmt * 100) / 100;
+        bufAmt = Math.round(bufAmt * 100) / 100;
+        const cowAvgRate = totCow > 0 ? Math.round((cowAmt / totCow) * 100) / 100 : (Number(party.cowRate) || 0);
+        const bufAvgRate = totBuf > 0 ? Math.round((bufAmt / totBuf) * 100) / 100 : (Number(party.bufRate) || 0);
+        const idTag = String(partyId || '').replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || '0001';
+        const billNo = `${isSup ? 'PB' : 'MB'}/${String(fromD).slice(2, 4)}${String(fromD).slice(5, 7)}-${idTag}`;
 
         return {
-          kind, isSup, party, fromD, toD,
+          kind, isSup, party, fromD, toD, billNo,
           sOn: shiftOn(),
           prevBal, openInPeriod, periodBillAmt: Math.round(periodBillAmt * 100) / 100,
           totalPaid: Math.round(totalPaid * 100) / 100, netPayable,
           totMCow: Math.round(totMCow * 100) / 100, totMBuf: Math.round(totMBuf * 100) / 100,
           totECow: Math.round(totECow * 100) / 100, totEBuf: Math.round(totEBuf * 100) / 100,
-          totCow, totBuf, totMilk, rows
+          totCow, totBuf, totMilk, cowAmt, bufAmt, cowAvgRate, bufAvgRate,
+          dayMap, periodPays, rows
         };
       }
 
-      function renderHtmlBillSheet(bd) {
+      // बिल फॉर्मेट 1 (वर्तमान): सीधी रंगीन एकल तालिका
+      function renderModernBillHtml(bd) {
         const s = state.settings;
         const dairyName = s.dairyName || DEFAULT_NAME;
         const tagline = s.tagline || DEFAULT_TAGLINE;
@@ -2535,11 +2618,279 @@
         `;
       }
 
+      // बिल फॉर्मेट 2 (पुराना क्लासिक): 2-कॉलम मासिक कार्ड (ता. 1–15 | 16–31) + औसत दर व रसीदें
+      function renderClassicBillHtml(bd) {
+        const s = state.settings;
+        const dairyName = s.dairyName || DEFAULT_NAME;
+        const tagline = s.tagline || DEFAULT_TAGLINE;
+        const [yy, mm] = String(bd.fromD).split('-').map(Number);
+        const daysInM = new Date(yy, mm, 0).getDate();
+        const isMultiMonth = String(bd.fromD).slice(0, 7) !== String(bd.toD).slice(0, 7);
+        const showQr = Boolean(!bd.isSup && s.qrEnabled && s.qrDataUrl);
+        const qrCap = getQrCaption();
+
+        const mkCell = dayNum => {
+          if (dayNum < 1 || dayNum > daysInM) return bd.sOn ? `<td></td><td></td><td></td><td></td><td></td>` : `<td></td><td></td><td></td><td></td>`;
+          const iso = `${yy}-${String(mm).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+          const d = bd.dayMap[iso];
+          if (!d) return bd.sOn ? `<td style="font-weight:800;">${dayNum}</td><td></td><td></td><td></td><td></td>` : `<td style="font-weight:800;">${dayNum}</td><td></td><td></td><td></td>`;
+          if (bd.sOn) {
+            return `<td style="font-weight:800;">${dayNum}</td><td>${d.mCow > 0 ? fmtQty(d.mCow) : ''}</td><td>${d.mBuf > 0 ? fmtQty(d.mBuf) : ''}</td><td>${d.eCow > 0 ? fmtQty(d.eCow) : ''}</td><td>${d.eBuf > 0 ? fmtQty(d.eBuf) : ''}</td>`;
+          }
+          const dc = Math.round((d.mCow + d.eCow) * 100) / 100;
+          const db = Math.round((d.mBuf + d.eBuf) * 100) / 100;
+          return `<td style="font-weight:800;">${dayNum}</td><td>${dc > 0 ? fmtQty(dc) : ''}</td><td>${db > 0 ? fmtQty(db) : ''}</td><td style="font-weight:700;">${fmtQty(d.amt)}</td>`;
+        };
+        const rowsHtml = [];
+        for (let i = 1; i <= 16; i++) {
+          const left = i <= 15 ? mkCell(i) : (bd.sOn ? `<td></td><td></td><td></td><td></td><td></td>` : `<td></td><td></td><td></td><td></td>`);
+          rowsHtml.push(`<tr>${left}${mkCell(i + 15)}</tr>`);
+        }
+        const subHdr = bd.sOn
+          ? `<tr><th rowspan="2">ता.</th><th colspan="2" class="cls-morn">सुबह</th><th colspan="2" class="cls-even">शाम</th><th rowspan="2">ता.</th><th colspan="2" class="cls-morn">सुबह</th><th colspan="2" class="cls-even">शाम</th></tr><tr><th class="cls-morn">गाय</th><th class="cls-morn">भैंस</th><th class="cls-even">गाय</th><th class="cls-even">भैंस</th><th class="cls-morn">गाय</th><th class="cls-morn">भैंस</th><th class="cls-even">गाय</th><th class="cls-even">भैंस</th></tr>`
+          : `<tr><th>ता.</th><th class="cls-morn">गाय</th><th class="cls-even">भैंस</th><th>₹ राशि</th><th>ता.</th><th class="cls-morn">गाय</th><th class="cls-even">भैंस</th><th>₹ राशि</th></tr>`;
+
+        const paySummary = bd.periodPays.length
+          ? `<div style="margin-top:4px;font-size:10px;color:#065f46;line-height:1.35;"><b>रसीदें:</b> ${bd.periodPays.map(p => `${esc(p.receiptNo || '')} (${fmtINR(p.amount)})`).join(', ')}</div>`
+          : '';
+
+        return `
+          <div class="html-bill-sheet border-2 border-emerald-800" id="activeHtmlBillSheet">
+            <div class="bill-print-header rounded-xl bg-gradient-to-r from-emerald-900 to-teal-700 text-white p-3 relative flex items-center justify-center min-h-[68px]">
+              ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="w-12 h-12 rounded-lg bg-white object-cover shrink-0 absolute left-3" alt="Logo" />` : `<div class="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center text-xl shrink-0 absolute left-3">🥛</div>`}
+              <div class="text-center px-14">
+                <div class="text-base sm:text-lg font-extrabold leading-tight">${esc(dairyName)}</div>
+                <div class="text-[11px] text-amber-200 font-semibold">${esc(tagline)}</div>
+                ${s.mobile || s.address ? `<div class="text-[10px] text-emerald-100 font-bold mt-0.5">${s.mobile ? '📞 ' + esc(s.mobile) : ''}${s.address ? ' • ' + esc(s.address) : ''}</div>` : ''}
+              </div>
+              <div class="bill-print-badge hidden sm:block px-2.5 py-1 rounded-lg bg-white/15 border border-white/30 text-right absolute right-3">
+                <div class="text-[11px] font-extrabold">${bd.isSup ? 'दूध खरीद कार्ड' : 'मासिक दूध कार्ड'}</div>
+                <div class="text-[9.5px] font-mono text-amber-200">${esc(bd.billNo)}</div>
+              </div>
+            </div>
+
+            <div class="mt-2 rounded-lg bg-amber-50 border border-amber-400 px-3 py-1.5 flex flex-wrap justify-between gap-2 text-[11px] font-bold text-slate-900">
+              <span><b>${bd.isSup ? 'सप्लायर' : 'ग्राहक'}:</b> ${esc(bd.party.name)}${bd.party.mobile ? ` (${esc(bd.party.mobile)})` : ''}</span>
+              <span><b>अवधि:</b> ${fmtDateIN(bd.fromD)} से ${fmtDateIN(bd.toD)} • <b>बिल दि.:</b> ${fmtDateIN(todayISO())}</span>
+            </div>
+            ${isMultiMonth ? `<div class="mt-1.5 text-[10px] font-bold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-2 py-1">ℹ️ यह कार्ड केवल ${String(mm).padStart(2, '0')}/${yy} माह की तारीखें (1–${daysInM}) दिखाता है। एकाधिक महीनों के विवरण हेतु "वर्तमान टेबल" या "प्रीमियम इनवॉइस" चुनें।</div>` : ''}
+
+            <table class="classic-grid-table"><thead>${subHdr}</thead><tbody>${rowsHtml.join('')}</tbody></table>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2 text-[11px]">
+              <div class="border border-slate-400 rounded-lg p-2 bg-slate-50 space-y-0.5">
+                <div class="font-extrabold text-emerald-900 mb-0.5">🥛 दूध सारांश (औसत दर सहित)</div>
+                <div>🐄 गाय: <b>${fmtQty(bd.totCow)} L</b> × ₹${bd.cowAvgRate} = <b>${fmtINR(bd.cowAmt)}</b></div>
+                <div>🐃 भैंस: <b>${fmtQty(bd.totBuf)} L</b> × ₹${bd.bufAvgRate} = <b>${fmtINR(bd.bufAmt)}</b></div>
+                <div class="border-t border-dashed border-slate-400 pt-0.5 font-extrabold">कुल दूध: ${fmtQty(bd.totMilk)} लीटर</div>
+                ${paySummary}
+              </div>
+              <div class="border-2 border-emerald-800 rounded-lg p-2 bg-emerald-50 space-y-0.5">
+                <div class="flex justify-between"><span>चालू अवधि दूध राशि:</span><b>${fmtINR(bd.periodBillAmt)}</b></div>
+                <div class="flex justify-between"><span>${bd.prevBal < 0 ? 'पिछला एडवांस:' : 'पिछला शेष:'}</span><b>${fmtINR(Math.abs(bd.prevBal))}</b></div>
+                <div class="flex justify-between text-emerald-800"><span>${bd.isSup ? 'दिया भुगतान:' : 'जमा भुगतान:'}</span><b>− ${fmtINR(bd.totalPaid)}</b></div>
+                <div class="flex justify-between border-t-2 border-emerald-800 pt-1 mt-1 text-xs font-extrabold ${bd.netPayable > 0 ? 'text-rose-700' : 'text-emerald-900'}">
+                  <span>${bd.netPayable < 0 ? 'अतिरिक्त जमा:' : 'कुल देय राशि:'}</span><span>${fmtINR(Math.abs(bd.netPayable))}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3 pt-2 border-t border-slate-200 flex flex-wrap justify-between items-end gap-3">
+              ${!bd.isSup && (s.upiId || showQr) ? `
+                <div style="display:flex;align-items:center;gap:8px;border:1.5px solid #065f46;border-radius:8px;padding:6px 8px;background:#f8fafc;">
+                  ${showQr ? `<img src="${s.qrDataUrl}" style="width:58px;height:58px;object-fit:contain;background:#fff;border:1px solid #cbd5e1;border-radius:6px;" alt="QR" />` : ''}
+                  <div style="font-size:10px;line-height:1.35;">
+                    ${showQr && qrCap ? `<div style="font-weight:800;color:#064e3b;">${esc(qrCap)}</div>` : ''}
+                    ${s.upiId ? `<div style="font-weight:700;color:#334155;">UPI: ${esc(s.upiId)}</div>` : ''}
+                  </div>
+                </div>` : `<div class="text-[10.5px] font-bold text-slate-600">धन्यवाद! 🙏</div>`}
+              <div class="border-t border-slate-500 pt-1 px-6 text-[10.5px] font-bold text-slate-700 text-center">हस्ताक्षर / मोहर</div>
+            </div>
+          </div>`;
+      }
+
+      // बिल फॉर्मेट 3 (नया): प्रीमियम इनवॉइस / स्टेटमेंट
+      function renderInvoiceBillHtml(bd) {
+        const s = state.settings;
+        const dairyName = s.dairyName || DEFAULT_NAME;
+        const tagline = s.tagline || DEFAULT_TAGLINE;
+        const showQr = Boolean(!bd.isSup && s.qrEnabled && s.qrDataUrl);
+        const qrCap = getQrCaption();
+        const sortedDays = Object.values(bd.dayMap).sort((a, b) => a.date.localeCompare(b.date));
+
+        return `
+          <div class="html-bill-sheet border-2 border-slate-800 space-y-2.5" id="activeHtmlBillSheet">
+            <div class="bill-print-header rounded-xl bg-slate-900 text-white p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="w-12 h-12 rounded-lg bg-white object-cover shrink-0" alt="Logo" />` : `<div class="w-11 h-11 rounded-lg bg-emerald-600 flex items-center justify-center text-xl shrink-0">🥛</div>`}
+                <div class="min-w-0">
+                  <div class="text-base sm:text-lg font-extrabold leading-tight">${esc(dairyName)}</div>
+                  <div class="text-[11px] text-amber-300 font-semibold">${esc(tagline)}</div>
+                  ${s.mobile || s.address ? `<div class="text-[10px] text-slate-300 font-semibold">${s.mobile ? '📞 ' + esc(s.mobile) : ''}${s.address ? ' • ' + esc(s.address) : ''}</div>` : ''}
+                </div>
+              </div>
+              <div class="bill-print-badge text-right shrink-0">
+                <div class="text-sm font-extrabold tracking-wide text-emerald-300">${bd.isSup ? 'खरीद इनवॉइस' : 'दूध स्टेटमेंट / बिल'}</div>
+                <div class="text-[10.5px] font-mono font-bold text-white">बिल सं.: ${esc(bd.billNo)}</div>
+                <div class="text-[10px] font-semibold text-slate-300">जारी दि.: ${fmtDateIN(todayISO())}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+                <div class="text-[10px] font-extrabold text-slate-500 uppercase">${bd.isSup ? 'सप्लायर विवरण' : 'बिल प्राप्तकर्ता (Bill To)'}</div>
+                <div class="text-sm font-extrabold text-slate-900 mt-0.5">${esc(bd.party.name)}</div>
+                <div class="text-[11px] font-semibold text-slate-600">${bd.party.mobile ? '📞 ' + esc(bd.party.mobile) : ''}${bd.party.address ? ' • 📍 ' + esc(bd.party.address) : ''}</div>
+              </div>
+              <div class="rounded-xl bg-emerald-50 border-2 border-emerald-500 p-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-[10px] font-extrabold text-emerald-800">अवधि: ${fmtDateIN(bd.fromD)} से ${fmtDateIN(bd.toD)}</div>
+                  <div class="text-[11px] font-bold text-slate-700 mt-0.5">${bd.netPayable < 0 ? 'अतिरिक्त जमा राशि' : 'कुल देय राशि'}</div>
+                </div>
+                <div class="text-xl font-extrabold ${bd.netPayable > 0 ? 'text-rose-700' : 'text-emerald-800'}">${fmtINR(Math.abs(bd.netPayable))}</div>
+              </div>
+            </div>
+
+            <table class="inv-table">
+              <thead>
+                <tr>
+                  <th style="text-align:left;">विवरण (Description)</th>
+                  <th style="text-align:center;width:16%;">मात्रा</th>
+                  <th style="text-align:center;width:16%;">औसत दर</th>
+                  <th style="text-align:right;width:22%;">राशि (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${bd.totCow > 0 ? `<tr><td><b>🐄 गाय का दूध (Cow Milk)</b></td><td style="text-align:center;">${fmtQty(bd.totCow)} L</td><td style="text-align:center;">₹${bd.cowAvgRate}</td><td style="text-align:right;font-weight:800;">${fmtINR(bd.cowAmt)}</td></tr>` : ''}
+                ${bd.totBuf > 0 ? `<tr><td><b>🐃 भैंस का दूध (Buffalo Milk)</b></td><td style="text-align:center;">${fmtQty(bd.totBuf)} L</td><td style="text-align:center;">₹${bd.bufAvgRate}</td><td style="text-align:right;font-weight:800;">${fmtINR(bd.bufAmt)}</td></tr>` : ''}
+                ${bd.totCow <= 0 && bd.totBuf <= 0 ? `<tr><td colspan="4" style="text-align:center;color:#64748b;">इस अवधि में कोई दूध एंट्री नहीं है</td></tr>` : ''}
+                <tr style="background:#f8fafc;"><td><b>चालू अवधि कुल दूध राशि</b></td><td style="text-align:center;font-weight:800;">${fmtQty(bd.totMilk)} L</td><td style="text-align:center;">—</td><td style="text-align:right;font-weight:800;">${fmtINR(bd.periodBillAmt)}</td></tr>
+                ${bd.prevBal !== 0 ? `<tr><td>${bd.prevBal < 0 ? 'पिछला एडवांस जमा' : 'पिछला बकाया शेष'}</td><td style="text-align:center;">—</td><td style="text-align:center;">—</td><td style="text-align:right;font-weight:700;color:${bd.prevBal > 0 ? '#9a3412' : '#065f46'};">${bd.prevBal < 0 ? '− ' : '+ '}${fmtINR(Math.abs(bd.prevBal))}</td></tr>` : ''}
+                ${bd.totalPaid > 0 ? `<tr style="background:#ecfdf5;color:#065f46;"><td><b>${bd.isSup ? 'दिया गया भुगतान' : 'प्राप्त जमा भुगतान'}</b></td><td style="text-align:center;">${bd.periodPays.length} रसीद</td><td style="text-align:center;">—</td><td style="text-align:right;font-weight:800;">− ${fmtINR(bd.totalPaid)}</td></tr>` : ''}
+                <tr style="background:#0f172a;color:#ffffff;">
+                  <td colspan="3" style="text-align:right;font-weight:800;font-size:12px;">${bd.netPayable < 0 ? 'कुल अतिरिक्त जमा:' : 'कुल शुद्ध देय राशि (Net Payable):'}</td>
+                  <td style="text-align:right;font-weight:800;font-size:13px;">${fmtINR(Math.abs(bd.netPayable))}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            ${bd.periodPays.length ? `
+              <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[10.5px] font-bold text-emerald-900">
+                🧾 <b>जमा/भुगतान रसीदें:</b> ${bd.periodPays.map(p => `${esc(p.receiptNo || '')} (${fmtDateIN(p.date)}: ${fmtINR(p.amount)} ${esc(p.mode || '')})`).join(' • ')}
+              </div>` : ''}
+
+            ${sortedDays.length ? `
+              <div>
+                <div class="text-[10.5px] font-extrabold text-slate-700 mb-1">📅 दैनिक दूध विवरण (संक्षिप्त लॉग)</div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1 text-[10px]">
+                  ${sortedDays.map(d => {
+                    const totL = Math.round((d.mCow + d.mBuf + d.eCow + d.eBuf) * 100) / 100;
+                    const split = bd.sOn ? `(${fmtQty(d.mCow + d.mBuf)}/${fmtQty(d.eCow + d.eBuf)})` : '';
+                    return `<div class="flex items-center justify-between px-2 py-1 rounded border border-slate-200 bg-slate-50">
+                      <span class="font-bold text-slate-700">${fmtDateIN(d.date)}</span>
+                      <span class="font-semibold text-slate-600">${fmtQty(totL)}L ${split}</span>
+                      <span class="font-extrabold text-slate-900">${fmtINR(d.amt)}</span>
+                    </div>`;
+                  }).join('')}
+                </div>
+              </div>` : ''}
+
+            <div class="pt-2 border-t border-slate-300 flex flex-wrap justify-between items-end gap-3">
+              ${!bd.isSup && (s.upiId || showQr) ? `
+                <div class="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50 border border-slate-300">
+                  ${showQr ? `<img src="${s.qrDataUrl}" class="w-16 h-16 object-contain bg-white rounded border border-slate-200" alt="QR" />` : ''}
+                  <div class="text-[10.5px] leading-snug">
+                    <div class="font-extrabold text-emerald-900">${showQr ? esc(qrCap) : 'ऑनलाइन भुगतान (UPI)'}</div>
+                    ${s.upiId ? `<div class="font-mono font-bold text-slate-800">${esc(s.upiId)}</div>` : ''}
+                  </div>
+                </div>` : `<div class="text-[10.5px] font-bold text-slate-600">नियम: कृपया समय पर भुगतान करें। धन्यवाद!</div>`}
+              <div class="text-center">
+                <div class="text-[10px] font-semibold text-slate-500 mb-4">${esc(dairyName)} हेतु</div>
+                <div class="border-t border-slate-600 pt-1 px-5 text-[10.5px] font-bold text-slate-800">अधिकृत हस्ताक्षर</div>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      // बिल फॉर्मेट 4 (नया): कॉम्पैक्ट थर्मल / WhatsApp स्लिप
+      function renderThermalBillHtml(bd) {
+        const s = state.settings;
+        const dairyName = s.dairyName || DEFAULT_NAME;
+        const tagline = s.tagline || DEFAULT_TAGLINE;
+        const showQr = Boolean(!bd.isSup && s.qrEnabled && s.qrDataUrl);
+        const qrCap = getQrCaption();
+        const sortedDays = Object.values(bd.dayMap).sort((a, b) => a.date.localeCompare(b.date));
+
+        return `
+          <div class="thermal-slip-sheet" id="activeHtmlBillSheet">
+            <div style="text-align:center;">
+              ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" style="width:46px;height:46px;object-fit:contain;border-radius:8px;margin:0 auto 4px;display:block;" alt="Logo" />` : ''}
+              <div style="font-size:14px;font-weight:800;line-height:1.25;">${esc(dairyName)}</div>
+              <div style="font-size:9.5px;color:#475569;font-weight:600;">${esc(tagline)}</div>
+              ${s.mobile ? `<div style="font-size:10px;font-weight:700;margin-top:2px;">मो.: ${esc(s.mobile)}</div>` : ''}
+              ${s.address ? `<div style="font-size:9.5px;color:#475569;">${esc(s.address)}</div>` : ''}
+            </div>
+            <div class="thermal-sep"></div>
+            <div style="font-size:10.5px;line-height:1.45;">
+              <div style="display:flex;justify-content:space-between;"><span>बिल नं.: <b>${esc(bd.billNo)}</b></span><span>${fmtDateIN(todayISO())}</span></div>
+              <div>${bd.isSup ? 'सप्लायर' : 'ग्राहक'}: <b>${esc(bd.party.name)}</b></div>
+              <div>अवधि: ${fmtDateIN(bd.fromD)} से ${fmtDateIN(bd.toD)}</div>
+            </div>
+            <div class="thermal-sep"></div>
+            <div style="display:flex;justify-content:space-between;font-weight:800;font-size:10px;margin-bottom:3px;">
+              <span>तारीख</span><span>गाय/भैंस (L)</span><span>राशि ₹</span>
+            </div>
+            <div style="font-size:10px;line-height:1.5;">
+              ${sortedDays.length ? sortedDays.map(d => {
+                const dc = Math.round((d.mCow + d.eCow) * 100) / 100;
+                const db = Math.round((d.mBuf + d.eBuf) * 100) / 100;
+                return `<div style="display:flex;justify-content:space-between;">
+                  <span>${fmtDateIN(d.date)}</span>
+                  <span>${fmtQty(dc)}/${fmtQty(db)}</span>
+                  <span><b>${fmtQty(d.amt)}</b></span>
+                </div>`;
+              }).join('') : `<div style="text-align:center;color:#64748b;padding:6px 0;">कोई दूध एंट्री नहीं</div>`}
+            </div>
+            <div class="thermal-sep"></div>
+            <div style="font-size:10.5px;line-height:1.55;">
+              <div style="display:flex;justify-content:space-between;"><span>गाय (${fmtQty(bd.totCow)}L × ₹${bd.cowAvgRate})</span><span>${fmtINR(bd.cowAmt)}</span></div>
+              <div style="display:flex;justify-content:space-between;"><span>भैंस (${fmtQty(bd.totBuf)}L × ₹${bd.bufAvgRate})</span><span>${fmtINR(bd.bufAmt)}</span></div>
+              <div style="display:flex;justify-content:space-between;font-weight:800;"><span>चालू दूध बिल (${fmtQty(bd.totMilk)} L)</span><span>${fmtINR(bd.periodBillAmt)}</span></div>
+              ${bd.prevBal !== 0 ? `<div style="display:flex;justify-content:space-between;"><span>${bd.prevBal < 0 ? 'पिछला एडवांस' : 'पिछला बकाया'}</span><span>${bd.prevBal < 0 ? '−' : '+'}${fmtINR(Math.abs(bd.prevBal))}</span></div>` : ''}
+              ${bd.totalPaid > 0 ? `<div style="display:flex;justify-content:space-between;color:#065f46;font-weight:700;"><span>${bd.isSup ? 'दिया भुगतान' : 'जमा राशि'}</span><span>−${fmtINR(bd.totalPaid)}</span></div>` : ''}
+            </div>
+            <div class="thermal-sep"></div>
+            <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;padding:3px 0;color:${bd.netPayable > 0 ? '#be123c' : '#065f46'};">
+              <span>${bd.netPayable < 0 ? 'अतिरिक्त जमा' : 'कुल देय:'}</span>
+              <span>${fmtINR(Math.abs(bd.netPayable))}</span>
+            </div>
+            ${!bd.isSup && (s.upiId || showQr) ? `
+              <div class="thermal-sep"></div>
+              <div style="text-align:center;">
+                ${showQr ? `<img src="${s.qrDataUrl}" style="width:96px;height:96px;object-fit:contain;margin:2px auto;display:block;border:1px solid #cbd5e1;padding:2px;" alt="QR" />` : ''}
+                ${showQr && qrCap ? `<div style="font-size:9.5px;font-weight:800;color:#064e3b;">${esc(qrCap)}</div>` : ''}
+                ${s.upiId ? `<div style="font-size:9.5px;font-weight:700;word-break:break-all;margin-top:2px;">UPI: ${esc(s.upiId)}</div>` : ''}
+              </div>` : ''}
+            <div class="thermal-sep"></div>
+            <div style="text-align:center;font-size:10px;font-weight:700;color:#334155;">🙏 धन्यवाद! फिर पधारें 🙏</div>
+          </div>`;
+      }
+
+      // चयनित सेटिंग के अनुसार बिल HTML डिस्पैचर
+      function renderHtmlBillSheet(bd) {
+        const fmt = state.settings.billFormat || 'modern';
+        if (fmt === 'classic') return renderClassicBillHtml(bd);
+        if (fmt === 'invoice') return renderInvoiceBillHtml(bd);
+        if (fmt === 'thermal') return renderThermalBillHtml(bd);
+        return renderModernBillHtml(bd);
+      }
+
       function renderBillsTab() {
         const list = ui.billKind === 'supplier' ? state.suppliers : state.customers;
         if (!list.some(x => x.id === ui.billPartyId)) ui.billPartyId = list[0] ? list[0].id : '';
         const bd = ui.billPartyId ? computePartyBillData(ui.billKind, ui.billPartyId, ui.billFrom, ui.billTo) : null;
         cachedBillData = bd;
+        const curFmt = state.settings.billFormat || 'modern';
 
         document.getElementById('billsContentWrap').innerHTML = `
           <div class="glass-card p-3 space-y-2.5">
@@ -2554,9 +2905,15 @@
               <input type="date" value="${ui.billFrom}" onchange="app.setBillRange(this.value, '${ui.billTo}')" class="h-11 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
               <input type="date" value="${ui.billTo}" onchange="app.setBillRange('${ui.billFrom}', this.value)" class="h-11 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
             </div>
-            <div class="flex flex-wrap gap-1.5">
-              <button type="button" onclick="app.setBillMonthPreset('this')" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold">इस माह</button>
-              <button type="button" onclick="app.setBillMonthPreset('prev')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold">पिछला माह</button>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="app.setBillMonthPreset('this')" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold">इस माह</button>
+                <button type="button" onclick="app.setBillMonthPreset('prev')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold">पिछला माह</button>
+              </div>
+              <span class="text-[10.5px] font-bold text-slate-500">बिल फॉर्मेट (सेटिंग में भी उपलब्ध)</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              ${BILL_FORMATS.map(bf => `<button type="button" onclick="app.setBillFormat('${bf.id}')" class="px-2 py-2 rounded-xl text-[10.5px] font-extrabold border transition truncate ${curFmt === bf.id ? 'bg-slate-900 text-white border-slate-900 shadow' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50'}">${bf.icon} ${esc(bf.name)}</button>`).join('')}
             </div>
           </div>
           ${bd ? `
@@ -2600,8 +2957,8 @@
         ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
         ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
       }
-
-      async function buildHdPartyBillCanvas(bd) {
+      // HD Canvas 1 (वर्तमान टेबल फॉर्मेट)
+      async function buildHdModernBillCanvas(bd) {
         const SCALE = 2, W = 1240, H = 1754;
         const c = document.createElement('canvas'); c.width = W * SCALE; c.height = H * SCALE;
         const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
@@ -2817,6 +3174,408 @@
         return c;
       }
 
+      // HD Canvas 2 (पुराना क्लासिक 2-कॉलम मासिक कार्ड: ता. 1–15 | 16–31)
+      async function buildHdClassicBillCanvas(bd) {
+        const SCALE = 1.5, W = 1240, H = 1754;
+        const c = document.createElement('canvas'); c.width = Math.round(W * SCALE); c.height = Math.round(H * SCALE);
+        const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#065f46'; ctx.lineWidth = 6; ctx.strokeRect(24, 24, W - 48, H - 48);
+
+        const s = state.settings, dairyName = s.dairyName || DEFAULT_NAME, tagline = s.tagline || DEFAULT_TAGLINE;
+        const logoImg = await getLogoImage();
+        const qrImg = (!bd.isSup && s.qrEnabled) ? await getQrImage() : null;
+        const qrCap = getQrCaption();
+
+        const grad = ctx.createLinearGradient(44, 38, W - 44, 150);
+        grad.addColorStop(0, '#064e3b'); grad.addColorStop(1, '#0f766e');
+        rRect(ctx, 44, 38, W - 88, 112, 16); ctx.fillStyle = grad; ctx.fill();
+        if (logoImg) {
+          rRect(ctx, 60, 52, 84, 84, 12); ctx.fillStyle = '#fff'; ctx.fill();
+          ctx.save(); rRect(ctx, 60, 52, 84, 84, 12); ctx.clip(); ctx.drawImage(logoImg, 60, 52, 84, 84); ctx.restore();
+        }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff'; ctx.font = '800 32px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(dairyName, W / 2, 86, W - 320);
+        ctx.fillStyle = '#fde68a'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(tagline, W / 2, 114, W - 320);
+        if (s.mobile || s.address) {
+          ctx.fillStyle = '#d1fae5'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(`${s.mobile ? '📞 ' + s.mobile : ''}${s.address ? ' • ' + s.address : ''}`.trim(), W / 2, 138, W - 320);
+        }
+
+        rRect(ctx, 44, 162, W - 88, 56, 10); ctx.fillStyle = '#fffbeb'; ctx.fill();
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '800 20px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`${bd.isSup ? 'सप्लायर' : 'ग्राहक'}: ${bd.party.name}${bd.party.mobile ? ' (' + bd.party.mobile + ')' : ''}`, 64, 197, 600);
+        ctx.textAlign = 'right'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`अवधि: ${fmtDateIN(bd.fromD)} - ${fmtDateIN(bd.toD)} | दि.: ${fmtDateIN(todayISO())}`, W - 64, 197, 520);
+
+        // 2-कॉलम मासिक तालिका (ता. 1–15 | 16–31)
+        const tblTop = 232, hdrH = 58, rowH = 54, halfW = (W - 88) / 2;
+        const cols = bd.sOn ? [0.14, 0.215, 0.215, 0.215, 0.215] : [0.18, 0.24, 0.24, 0.34];
+        const drawHalfHdr = ox => {
+          ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4;
+          if (bd.sOn) {
+            const w0 = halfW * cols[0], wM = halfW * (cols[1] + cols[2]), wE = halfW * (cols[3] + cols[4]);
+            ctx.fillStyle = '#dcfce7'; ctx.fillRect(ox, tblTop, w0, hdrH);
+            ctx.fillStyle = '#fef3c7'; ctx.fillRect(ox + w0, tblTop, wM, hdrH);
+            ctx.fillStyle = '#e0e7ff'; ctx.fillRect(ox + w0 + wM, tblTop, wE, hdrH);
+            ctx.strokeRect(ox, tblTop, halfW, hdrH);
+            ctx.beginPath(); ctx.moveTo(ox + w0, tblTop); ctx.lineTo(ox + w0, tblTop + hdrH); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(ox + w0 + wM, tblTop); ctx.lineTo(ox + w0 + wM, tblTop + hdrH); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(ox + w0, tblTop + 28); ctx.lineTo(ox + halfW, tblTop + 28); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(ox + w0 + halfW * cols[1], tblTop + 28); ctx.lineTo(ox + w0 + halfW * cols[1], tblTop + hdrH); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(ox + w0 + wM + halfW * cols[3], tblTop + 28); ctx.lineTo(ox + w0 + wM + halfW * cols[3], tblTop + hdrH); ctx.stroke();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#064e3b'; ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText('ता.', ox + w0 / 2, tblTop + 35);
+            ctx.fillStyle = '#92400e'; ctx.font = '800 16px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText('सुबह', ox + w0 + wM / 2, tblTop + 21);
+            ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText('गाय', ox + w0 + halfW * cols[1] / 2, tblTop + 49);
+            ctx.fillText('भैंस', ox + w0 + halfW * (cols[1] + cols[2] / 2), tblTop + 49);
+            ctx.fillStyle = '#312e81'; ctx.font = '800 16px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText('शाम', ox + w0 + wM + wE / 2, tblTop + 21);
+            ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText('गाय', ox + w0 + wM + halfW * cols[3] / 2, tblTop + 49);
+            ctx.fillText('भैंस', ox + w0 + wM + halfW * (cols[3] + cols[4] / 2), tblTop + 49);
+          } else {
+            ctx.fillStyle = '#dcfce7'; ctx.fillRect(ox, tblTop, halfW, hdrH);
+            ctx.strokeRect(ox, tblTop, halfW, hdrH);
+            let cx = ox;
+            const lbls = ['ता.', 'गाय (L)', 'भैंस (L)', 'राशि ₹'];
+            ctx.textAlign = 'center'; ctx.fillStyle = '#064e3b'; ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif';
+            cols.forEach((p, i) => {
+              const cw = halfW * p;
+              if (i > 0) { ctx.beginPath(); ctx.moveTo(cx, tblTop); ctx.lineTo(cx, tblTop + hdrH); ctx.stroke(); }
+              ctx.fillText(lbls[i], cx + cw / 2, tblTop + 35);
+              cx += cw;
+            });
+          }
+        };
+        drawHalfHdr(44); drawHalfHdr(44 + halfW);
+
+        const [yy, mm] = String(bd.fromD).split('-').map(Number);
+        const daysInM = new Date(yy, mm, 0).getDate();
+        const drawDay = (ox, ry, dayNum) => {
+          ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.1; ctx.strokeRect(ox, ry, halfW, rowH);
+          const valid = dayNum >= 1 && dayNum <= daysInM;
+          const iso = valid ? `${yy}-${String(mm).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}` : '';
+          const d = valid ? bd.dayMap[iso] : null;
+          const vals = !valid ? ['', '', '', '', ''] : (bd.sOn
+            ? [dayNum, d && d.mCow > 0 ? fmtQty(d.mCow) : '', d && d.mBuf > 0 ? fmtQty(d.mBuf) : '', d && d.eCow > 0 ? fmtQty(d.eCow) : '', d && d.eBuf > 0 ? fmtQty(d.eBuf) : '']
+            : [dayNum, d && (d.mCow + d.eCow) > 0 ? fmtQty(d.mCow + d.eCow) : '', d && (d.mBuf + d.eBuf) > 0 ? fmtQty(d.mBuf + d.eBuf) : '', d ? fmtQty(d.amt) : '']);
+          let cx = ox;
+          cols.forEach((p, i) => {
+            const cw = halfW * p;
+            if (i > 0) { ctx.beginPath(); ctx.moveTo(cx, ry); ctx.lineTo(cx, ry + rowH); ctx.stroke(); }
+            ctx.fillStyle = i === 0 ? '#0f172a' : '#1e293b';
+            ctx.font = `${i === 0 ? '800' : '700'} 18px "Noto Sans Devanagari", Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(String(vals[i]), cx + cw / 2, ry + 34);
+            cx += cw;
+          });
+        };
+        for (let i = 1; i <= 16; i++) {
+          const ry = tblTop + hdrH + (i - 1) * rowH;
+          if (i % 2 === 0) { ctx.fillStyle = '#f8fafc'; ctx.fillRect(44, ry, W - 88, rowH); }
+          drawDay(44, ry, i <= 15 ? i : 0);
+          drawDay(44 + halfW, ry, i + 15);
+        }
+
+        const sy = tblTop + hdrH + 16 * rowH + 22;
+        rRect(ctx, 44, sy, 560, 248, 12); ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.textAlign = 'left'; ctx.fillStyle = '#064e3b'; ctx.font = '800 22px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText('🥛 दूध सारांश (औसत दर सहित)', 68, sy + 40);
+        ctx.fillStyle = '#0f172a'; ctx.font = '600 20px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`गाय: ${fmtQty(bd.totCow)} L × ₹${bd.cowAvgRate} = ${fmtINR(bd.cowAmt)}`, 68, sy + 88, 515);
+        ctx.fillText(`भैंस: ${fmtQty(bd.totBuf)} L × ₹${bd.bufAvgRate} = ${fmtINR(bd.bufAmt)}`, 68, sy + 128, 515);
+        ctx.font = '800 22px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`कुल दूध: ${fmtQty(bd.totMilk)} लीटर`, 68, sy + 178);
+        if (bd.periodPays.length) {
+          ctx.fillStyle = '#065f46'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
+          drawWrappedText(ctx, `रसीदें: ${bd.periodPays.map(p => `${p.receiptNo || ''} (${fmtINR(p.amount)})`).join(', ')}`, 68, sy + 214, 515, 20, 2);
+        }
+
+        rRect(ctx, 636, sy, 560, 248, 12); ctx.fillStyle = '#ecfdf5'; ctx.fill(); ctx.strokeStyle = '#065f46'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.font = '600 21px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillStyle = '#1e293b';
+        ctx.textAlign = 'left'; ctx.fillText('चालू अवधि दूध राशि:', 662, sy + 46); ctx.textAlign = 'right'; ctx.fillText(fmtINR(bd.periodBillAmt), 1170, sy + 46);
+        ctx.textAlign = 'left'; ctx.fillText(bd.prevBal < 0 ? 'पिछला एडवांस:' : 'पिछला शेष:', 662, sy + 94); ctx.textAlign = 'right'; ctx.fillText(fmtINR(Math.abs(bd.prevBal)), 1170, sy + 94);
+        ctx.fillStyle = '#047857'; ctx.textAlign = 'left'; ctx.fillText(bd.isSup ? 'दिया भुगतान:' : 'जमा भुगतान:', 662, sy + 142); ctx.textAlign = 'right'; ctx.fillText(`− ${fmtINR(bd.totalPaid)}`, 1170, sy + 142);
+        ctx.beginPath(); ctx.moveTo(662, sy + 168); ctx.lineTo(1170, sy + 168); ctx.strokeStyle = '#065f46'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = bd.netPayable > 0 ? '#be123c' : '#064e3b'; ctx.font = '800 28px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.textAlign = 'left'; ctx.fillText(bd.netPayable < 0 ? 'अतिरिक्त जमा:' : 'कुल देय राशि:', 662, sy + 216);
+        ctx.textAlign = 'right'; ctx.fillText(fmtINR(Math.abs(bd.netPayable)), 1170, sy + 216);
+
+        const qy = H - 248;
+        if (!bd.isSup && (qrImg || s.upiId)) {
+          rRect(ctx, 44, qy, qrImg ? 500 : 420, 150, 12); ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.strokeStyle = '#065f46'; ctx.lineWidth = 2; ctx.stroke();
+          if (qrImg) ctx.drawImage(qrImg, 58, qy + 15, 120, 120);
+          const ux = qrImg ? 198 : 68;
+          ctx.textAlign = 'left'; ctx.fillStyle = '#064e3b'; ctx.font = '800 18px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(qrImg ? qrCap : 'ऑनलाइन भुगतान (UPI)', ux, qy + 56, 326);
+          if (s.upiId) { ctx.fillStyle = '#334155'; ctx.font = '700 17px monospace'; ctx.fillText('UPI: ' + s.upiId, ux, qy + 96, 326); }
+        } else {
+          ctx.textAlign = 'left'; ctx.fillStyle = '#475569'; ctx.font = '700 18px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(`${dairyName} — धन्यवाद! 🙏`, 60, H - 118, 600);
+        }
+        ctx.textAlign = 'center'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(W - 300, H - 132); ctx.lineTo(W - 64, H - 132); ctx.stroke();
+        ctx.fillStyle = '#334155'; ctx.font = '800 20px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText('हस्ताक्षर / मोहर', W - 182, H - 98);
+        return c;
+      }
+
+      // HD Canvas 3 (प्रीमियम इनवॉइस / स्टेटमेंट)
+      async function buildHdInvoiceBillCanvas(bd) {
+        const SCALE = 1.5, W = 1240, H = 1754;
+        const c = document.createElement('canvas'); c.width = Math.round(W * SCALE); c.height = Math.round(H * SCALE);
+        const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 4; ctx.strokeRect(26, 26, W - 52, H - 52);
+
+        const s = state.settings, dairyName = s.dairyName || DEFAULT_NAME, tagline = s.tagline || DEFAULT_TAGLINE;
+        const logoImg = await getLogoImage();
+        const qrImg = (!bd.isSup && s.qrEnabled) ? await getQrImage() : null;
+        const qrCap = getQrCaption();
+
+        rRect(ctx, 44, 42, W - 88, 126, 14); ctx.fillStyle = '#0f172a'; ctx.fill();
+        let tx = 68;
+        if (logoImg) {
+          rRect(ctx, 60, 58, 92, 92, 12); ctx.fillStyle = '#fff'; ctx.fill();
+          ctx.save(); rRect(ctx, 60, 58, 92, 92, 12); ctx.clip(); ctx.drawImage(logoImg, 60, 58, 92, 92); ctx.restore();
+          tx = 170;
+        }
+        ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = '800 32px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(dairyName, tx, 90, W - tx - 300);
+        ctx.fillStyle = '#fde047'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(tagline, tx, 118, W - tx - 300);
+        if (s.mobile || s.address) {
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '600 15px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(`${s.mobile ? '📞 ' + s.mobile : ''}${s.address ? ' • ' + s.address : ''}`.trim(), tx, 144, W - tx - 300);
+        }
+        ctx.textAlign = 'right'; ctx.fillStyle = '#34d399'; ctx.font = '800 24px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(bd.isSup ? 'खरीद इनवॉइस' : 'दूध स्टेटमेंट बिल', W - 68, 86);
+        ctx.fillStyle = '#fff'; ctx.font = '700 17px monospace'; ctx.fillText('बिल सं.: ' + bd.billNo, W - 68, 116);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '600 15px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText('जारी दि.: ' + fmtDateIN(todayISO()), W - 68, 142);
+
+        // ग्राहक / अवधि सारांश बॉक्स
+        let y = 188;
+        rRect(ctx, 44, y, 600, 108, 12); ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.textAlign = 'left'; ctx.fillStyle = '#64748b'; ctx.font = '800 14px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(bd.isSup ? 'सप्लायर विवरण' : 'बिल प्राप्तकर्ता (BILL TO)', 66, y + 28);
+        ctx.fillStyle = '#0f172a'; ctx.font = '800 26px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(bd.party.name, 66, y + 64, 556);
+        ctx.fillStyle = '#475569'; ctx.font = '600 16px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`${bd.party.mobile ? '📞 ' + bd.party.mobile : ''}${bd.party.address ? ' • 📍 ' + bd.party.address : ''}`.trim() || '-', 66, y + 92, 556);
+
+        rRect(ctx, 664, y, 532, 108, 12); ctx.fillStyle = '#ecfdf5'; ctx.fill(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.textAlign = 'left'; ctx.fillStyle = '#065f46'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`अवधि: ${fmtDateIN(bd.fromD)} से ${fmtDateIN(bd.toD)}`, 688, y + 34);
+        ctx.fillStyle = '#334155'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(bd.netPayable < 0 ? 'अतिरिक्त जमा राशि' : 'कुल देय राशि', 688, y + 72);
+        ctx.textAlign = 'right'; ctx.fillStyle = bd.netPayable > 0 ? '#be123c' : '#047857'; ctx.font = '800 38px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(fmtINR(Math.abs(bd.netPayable)), 1172, y + 78);
+
+        // लाइन-आइटम तालिका
+        y = 320;
+        const tw = W - 88, colX = [44, 624, 804, 984, 1196];
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(44, y, tw, 46);
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '800 17px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText('विवरण (Description)', 64, y + 30);
+        ctx.textAlign = 'center'; ctx.fillText('मात्रा', (colX[1] + colX[2]) / 2, y + 30);
+        ctx.fillText('औसत दर', (colX[2] + colX[3]) / 2, y + 30);
+        ctx.textAlign = 'right'; ctx.fillText('राशि (₹)', 1176, y + 30);
+        y += 46;
+
+        const drawInvRow = (desc, qty, rate, amt, bg = '#fff', col = '#0f172a', bold = false, rh = 44) => {
+          ctx.fillStyle = bg; ctx.fillRect(44, y, tw, rh);
+          ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.2; ctx.strokeRect(44, y, tw, rh);
+          [colX[1], colX[2], colX[3]].forEach(x => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rh); ctx.stroke(); });
+          ctx.fillStyle = col; ctx.font = `${bold ? '800' : '600'} 18px "Noto Sans Devanagari", Inter, sans-serif`;
+          ctx.textAlign = 'left'; ctx.fillText(desc, 64, y + rh * 0.65, 540);
+          ctx.textAlign = 'center'; ctx.fillText(qty, (colX[1] + colX[2]) / 2, y + rh * 0.65);
+          ctx.fillText(rate, (colX[2] + colX[3]) / 2, y + rh * 0.65);
+          ctx.textAlign = 'right'; ctx.fillText(amt, 1176, y + rh * 0.65);
+          y += rh;
+        };
+        if (bd.totCow > 0) drawInvRow('🐄 गाय का दूध (Cow Milk)', fmtQty(bd.totCow) + ' L', '₹' + bd.cowAvgRate, fmtINR(bd.cowAmt), '#fff', '#0f172a', true);
+        if (bd.totBuf > 0) drawInvRow('🐃 भैंस का दूध (Buffalo Milk)', fmtQty(bd.totBuf) + ' L', '₹' + bd.bufAvgRate, fmtINR(bd.bufAmt), '#f8fafc', '#0f172a', true);
+        drawInvRow('चालू अवधि कुल दूध राशि', fmtQty(bd.totMilk) + ' L', '—', fmtINR(bd.periodBillAmt), '#f1f5f9', '#0f172a', true);
+        if (bd.prevBal !== 0) drawInvRow(bd.prevBal < 0 ? 'पिछला एडवांस जमा' : 'पिछला बकाया शेष', '—', '—', (bd.prevBal < 0 ? '− ' : '+ ') + fmtINR(Math.abs(bd.prevBal)), '#fff', bd.prevBal > 0 ? '#9a3412' : '#065f46', false);
+        if (bd.totalPaid > 0) drawInvRow(bd.isSup ? 'दिया गया भुगतान' : 'प्राप्त जमा भुगतान', bd.periodPays.length + ' रसीद', '—', '− ' + fmtINR(bd.totalPaid), '#ecfdf5', '#065f46', true);
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(44, y, tw, 54);
+        ctx.fillStyle = '#ffffff'; ctx.font = '800 22px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.textAlign = 'left'; ctx.fillText(bd.netPayable < 0 ? 'कुल अतिरिक्त जमा राशि' : 'कुल शुद्ध देय राशि (Net Payable)', 64, y + 35);
+        ctx.textAlign = 'right'; ctx.fillText(fmtINR(Math.abs(bd.netPayable)), 1176, y + 35);
+        y += 72;
+
+        if (bd.periodPays.length) {
+          rRect(ctx, 44, y, tw, 46, 10); ctx.fillStyle = '#ecfdf5'; ctx.fill(); ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.textAlign = 'left'; ctx.fillStyle = '#065f46'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('🧾 रसीदें: ' + bd.periodPays.map(p => `${p.receiptNo || ''} (${fmtDateIN(p.date)}: ${fmtINR(p.amount)})`).join(' • '), 62, y + 29, tw - 36);
+          y += 64;
+        }
+
+        // 3-कॉलम संक्षिप्त दैनिक दूध विवरण
+        const sortedDays = Object.values(bd.dayMap).sort((a, b) => a.date.localeCompare(b.date));
+        if (sortedDays.length) {
+          ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '800 19px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('📅 दैनिक दूध विवरण (संक्षिप्त लॉग)', 44, y + 18);
+          y += 30;
+          const cols3 = 3, g = 10, bw = (tw - g * (cols3 - 1)) / cols3, bh = 38;
+          sortedDays.slice(0, 33).forEach((d, idx) => {
+            const col = idx % cols3, row = Math.floor(idx / cols3);
+            const bx = 44 + col * (bw + g), by = y + row * (bh + 6);
+            if (by + bh > H - 230) return;
+            rRect(ctx, bx, by, bw, bh, 6); ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.stroke();
+            const totL = Math.round((d.mCow + d.mBuf + d.eCow + d.eBuf) * 100) / 100;
+            const split = bd.sOn ? ` (${fmtQty(d.mCow + d.mBuf)}/${fmtQty(d.eCow + d.eBuf)})` : '';
+            ctx.textAlign = 'left'; ctx.fillStyle = '#334155'; ctx.font = '700 14px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(fmtDateIN(d.date), bx + 10, by + 24);
+            ctx.textAlign = 'center'; ctx.fillStyle = '#475569'; ctx.font = '600 13px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(`${fmtQty(totL)}L${split}`, bx + bw * 0.56, by + 24);
+            ctx.textAlign = 'right'; ctx.fillStyle = '#0f172a'; ctx.font = '800 14px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(fmtINR(d.amt), bx + bw - 10, by + 24);
+          });
+        }
+
+        const fy = H - 216;
+        if (!bd.isSup && (qrImg || s.upiId)) {
+          rRect(ctx, 44, fy, qrImg ? 500 : 420, 146, 12); ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.5; ctx.stroke();
+          if (qrImg) ctx.drawImage(qrImg, 58, fy + 13, 120, 120);
+          const ux = qrImg ? 198 : 68;
+          ctx.textAlign = 'left'; ctx.fillStyle = '#064e3b'; ctx.font = '800 18px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText(qrImg ? qrCap : 'ऑनलाइन भुगतान (UPI)', ux, fy + 56, 326);
+          if (s.upiId) { ctx.fillStyle = '#0f172a'; ctx.font = '700 17px monospace'; ctx.fillText(s.upiId, ux, fy + 94, 326); }
+        } else {
+          ctx.textAlign = 'left'; ctx.fillStyle = '#475569'; ctx.font = '700 17px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('नियम: कृपया समय पर भुगतान करने का कष्ट करें। धन्यवाद!', 56, H - 94);
+        }
+        ctx.textAlign = 'center'; ctx.fillStyle = '#475569'; ctx.font = '600 16px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`${dairyName} हेतु`, W - 180, H - 150, 260);
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(W - 300, H - 108); ctx.lineTo(W - 60, H - 108); ctx.stroke();
+        ctx.fillStyle = '#0f172a'; ctx.font = '800 18px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText('अधिकृत हस्ताक्षर', W - 180, H - 78);
+        return c;
+      }
+
+      // HD Canvas 4 (कॉम्पैक्ट थर्मल / WhatsApp स्लिप — 80mm चौड़ाई जैसा साफ लुक)
+      async function buildHdThermalBillCanvas(bd) {
+        const s = state.settings, dairyName = s.dairyName || DEFAULT_NAME, tagline = s.tagline || DEFAULT_TAGLINE;
+        const logoImg = await getLogoImage();
+        const qrImg = (!bd.isSup && s.qrEnabled) ? await getQrImage() : null;
+        const qrCap = getQrCaption();
+        const sortedDays = Object.values(bd.dayMap).sort((a, b) => a.date.localeCompare(b.date));
+
+        const SCALE = 1.6, W = 620;
+        const hdrH = (logoImg ? 175 : 118) + (s.address ? 22 : 0);
+        const daysH = Math.max(40, sortedDays.length * 30);
+        const paysH = bd.periodPays.length ? (24 + Math.min(4, bd.periodPays.length) * 22) : 0;
+        const qrH = (!bd.isSup && (qrImg || s.upiId)) ? (qrImg ? 205 : 46) : 0;
+        const H = hdrH + 110 + 36 + daysH + 210 + paysH + qrH + 78;
+
+        const c = document.createElement('canvas'); c.width = Math.round(W * SCALE); c.height = Math.round(H * SCALE);
+        const ctx = c.getContext('2d'); ctx.scale(SCALE, SCALE);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+        ctx.setLineDash([7, 5]); ctx.strokeStyle = '#334155'; ctx.lineWidth = 2; ctx.strokeRect(14, 14, W - 28, H - 28);
+        ctx.setLineDash([]);
+
+        const drawSep = yy => {
+          ctx.setLineDash([6, 5]); ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(34, yy); ctx.lineTo(W - 34, yy); ctx.stroke();
+          ctx.setLineDash([]);
+        };
+
+        let y = 38;
+        if (logoImg) { ctx.drawImage(logoImg, (W - 64) / 2, y, 64, 64); y += 76; }
+        ctx.textAlign = 'center'; ctx.fillStyle = '#0f172a'; ctx.font = '800 26px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(dairyName, W / 2, y + 18, W - 76); y += 28;
+        ctx.fillStyle = '#475569'; ctx.font = '600 15px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(tagline, W / 2, y + 14, W - 76); y += 24;
+        if (s.mobile) { ctx.fillStyle = '#0f172a'; ctx.font = '700 15px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText('मो.: ' + s.mobile, W / 2, y + 14); y += 22; }
+        if (s.address) { ctx.fillStyle = '#475569'; ctx.font = '600 14px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(s.address, W / 2, y + 14, W - 76); y += 22; }
+
+        y += 8; drawSep(y); y += 28;
+        ctx.font = '700 16px monospace'; ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'left'; ctx.fillText('बिल नं.: ' + bd.billNo, 38, y);
+        ctx.textAlign = 'right'; ctx.fillText(fmtDateIN(todayISO()), W - 38, y); y += 26;
+        ctx.textAlign = 'left'; ctx.font = '800 19px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText(`${bd.isSup ? 'सप्लायर' : 'ग्राहक'}: ${bd.party.name}`, 38, y, W - 76); y += 26;
+        ctx.font = '600 15px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillStyle = '#334155';
+        ctx.fillText(`अवधि: ${fmtDateIN(bd.fromD)} से ${fmtDateIN(bd.toD)}`, 38, y); y += 16;
+
+        drawSep(y); y += 24;
+        ctx.fillStyle = '#0f172a'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.textAlign = 'left'; ctx.fillText('तारीख', 38, y);
+        ctx.textAlign = 'center'; ctx.fillText('गाय / भैंस (L)', W / 2 + 12, y);
+        ctx.textAlign = 'right'; ctx.fillText('राशि ₹', W - 38, y); y += 16;
+
+        if (!sortedDays.length) {
+          y += 18; ctx.textAlign = 'center'; ctx.fillStyle = '#64748b'; ctx.font = '600 15px "Noto Sans Devanagari", Inter, sans-serif';
+          ctx.fillText('कोई दूध एंट्री नहीं', W / 2, y); y += 16;
+        } else {
+          ctx.font = '600 16px "Noto Sans Devanagari", Inter, sans-serif';
+          sortedDays.forEach(d => {
+            y += 26;
+            const dc = Math.round((d.mCow + d.eCow) * 100) / 100, db = Math.round((d.mBuf + d.eBuf) * 100) / 100;
+            ctx.textAlign = 'left'; ctx.fillStyle = '#334155'; ctx.fillText(fmtDateIN(d.date), 38, y);
+            ctx.textAlign = 'center'; ctx.fillText(`${fmtQty(dc)} / ${fmtQty(db)}`, W / 2 + 12, y);
+            ctx.textAlign = 'right'; ctx.fillStyle = '#0f172a'; ctx.font = '800 16px "Noto Sans Devanagari", Inter, sans-serif';
+            ctx.fillText(fmtQty(d.amt), W - 38, y); ctx.font = '600 16px "Noto Sans Devanagari", Inter, sans-serif';
+          });
+          y += 14;
+        }
+
+        drawSep(y); y += 26;
+        const addSumLine = (lbl, val, col = '#0f172a', bold = false) => {
+          ctx.font = `${bold ? '800' : '600'} 16px "Noto Sans Devanagari", Inter, sans-serif`; ctx.fillStyle = col;
+          ctx.textAlign = 'left'; ctx.fillText(lbl, 38, y);
+          ctx.textAlign = 'right'; ctx.fillText(val, W - 38, y); y += 28;
+        };
+        addSumLine(`गाय (${fmtQty(bd.totCow)}L × ₹${bd.cowAvgRate})`, fmtINR(bd.cowAmt));
+        addSumLine(`भैंस (${fmtQty(bd.totBuf)}L × ₹${bd.bufAvgRate})`, fmtINR(bd.bufAmt));
+        addSumLine(`चालू दूध बिल (${fmtQty(bd.totMilk)} L)`, fmtINR(bd.periodBillAmt), '#0f172a', true);
+        if (bd.prevBal !== 0) addSumLine(bd.prevBal < 0 ? 'पिछला एडवांस' : 'पिछला बकाया', (bd.prevBal < 0 ? '−' : '+') + fmtINR(Math.abs(bd.prevBal)), bd.prevBal > 0 ? '#9a3412' : '#065f46');
+        if (bd.totalPaid > 0) addSumLine(bd.isSup ? 'दिया भुगतान' : 'जमा राशि', '−' + fmtINR(bd.totalPaid), '#047857', true);
+
+        if (bd.periodPays.length) {
+          y += 2; ctx.textAlign = 'left'; ctx.fillStyle = '#065f46'; ctx.font = '700 13px "Noto Sans Devanagari", Inter, sans-serif';
+          bd.periodPays.slice(0, 4).forEach(p => { ctx.fillText(`• ${p.receiptNo || 'रसीद'} (${fmtDateIN(p.date)}): ${fmtINR(p.amount)}`, 44, y + 6, W - 88); y += 20; });
+          y += 4;
+        }
+
+        drawSep(y - 6); y += 28;
+        ctx.fillStyle = bd.netPayable > 0 ? '#be123c' : '#065f46';
+        ctx.font = '800 26px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.textAlign = 'left'; ctx.fillText(bd.netPayable < 0 ? 'अतिरिक्त जमा:' : 'कुल देय:', 38, y);
+        ctx.textAlign = 'right'; ctx.fillText(fmtINR(Math.abs(bd.netPayable)), W - 38, y); y += 20;
+
+        if (!bd.isSup && (qrImg || s.upiId)) {
+          drawSep(y); y += 14;
+          if (qrImg) { ctx.drawImage(qrImg, (W - 128) / 2, y, 128, 128); y += 148; }
+          ctx.textAlign = 'center';
+          if (qrImg && qrCap) { ctx.fillStyle = '#064e3b'; ctx.font = '800 15px "Noto Sans Devanagari", Inter, sans-serif'; ctx.fillText(qrCap, W / 2, y, W - 76); y += 22; }
+          if (s.upiId) { ctx.fillStyle = '#334155'; ctx.font = '700 14px monospace'; ctx.fillText('UPI: ' + s.upiId, W / 2, y, W - 76); y += 22; }
+        }
+        drawSep(y); y += 30;
+        ctx.textAlign = 'center'; ctx.fillStyle = '#334155'; ctx.font = '700 16px "Noto Sans Devanagari", Inter, sans-serif';
+        ctx.fillText('🙏 धन्यवाद! फिर पधारें 🙏', W / 2, y);
+        return c;
+      }
+
+      // चयनित सेटिंग के अनुसार HD बिल Canvas डिस्पैचर
+      async function buildHdPartyBillCanvas(bd) {
+        const fmt = state.settings.billFormat || 'modern';
+        if (fmt === 'classic') return await buildHdClassicBillCanvas(bd);
+        if (fmt === 'invoice') return await buildHdInvoiceBillCanvas(bd);
+        if (fmt === 'thermal') return await buildHdThermalBillCanvas(bd);
+        return await buildHdModernBillCanvas(bd);
+      }
+
+      // एक या एकाधिक HD Canvas को PDF Blob में बदलता है (pageH null होने पर ऑटो अनुपात ऊँचाई)
       function canvasesToPdfBlob(canvases, pageW = 595.28, pageH = 841.89) {
         const enc = new TextEncoder(), chunks = []; let offset = 0; const offsets = [0];
         const pushBytes = u8 => { chunks.push(u8); offset += u8.length; };
@@ -2827,14 +3586,13 @@
         offsets.push(offset); pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map(id => id + ' 0 R').join(' ')}] /Count ${n} >>\nendobj\n`);
         for (let i = 0; i < n; i++) {
           const cv = canvases[i], pId = 3 + i * 3, imgId = pId + 1, contId = pId + 2;
-          // pageH null होने पर हर पेज का अनुपात अपने-आप Canvas के अनुसार सेट होगा
-          const curPageH = pageH == null ? Math.round((cv.height / Math.max(1, cv.width)) * pageW * 100) / 100 : pageH;
-          const b64 = cv.toDataURL('image/jpeg', 0.94).split(',')[1], bin = atob(b64), jpg = new Uint8Array(bin.length);
+          const effH = pageH == null ? Math.round((cv.height / Math.max(1, cv.width)) * pageW * 100) / 100 : pageH;
+          const b64 = cv.toDataURL('image/jpeg', 0.95).split(',')[1], bin = atob(b64), jpg = new Uint8Array(bin.length);
           for (let j = 0; j < bin.length; j++) jpg[j] = bin.charCodeAt(j);
-          offsets.push(offset); pushStr(`${pId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${curPageH}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contId} 0 R >>\nendobj\n`);
+          offsets.push(offset); pushStr(`${pId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${effH}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contId} 0 R >>\nendobj\n`);
           offsets.push(offset); pushStr(`${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);
           pushBytes(jpg); pushStr('\nendstream\nendobj\n');
-          const stStr = `q\n${pageW} 0 0 ${curPageH} 0 0 cm\n/Im0 Do\nQ\n`;
+          const stStr = `q\n${pageW} 0 0 ${effH} 0 0 cm\n/Im0 Do\nQ\n`;
           offsets.push(offset); pushStr(`${contId} 0 obj\n<< /Length ${stStr.length} >>\nstream\n${stStr}endstream\nendobj\n`);
         }
         const xref = offset;
@@ -5608,6 +6366,29 @@
             <button type="button" onclick="app.saveUpiQrSettings(true)" class="w-full h-11 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm shadow">💾 UPI / QR सेटिंग्स सेव करें</button>
           </div>
 
+          <!-- बिल फॉर्मेट चुनें (4 विकल्प: वर्तमान टेबल, पुराना क्लासिक, प्रीमियम इनवॉइस, थर्मल स्लिप) -->
+          <div class="glass-card p-4 space-y-3 border-emerald-300 bg-emerald-50/40">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-emerald-950">🧾 बिल फॉर्मेट चुनें (4 डिज़ाइन)</h3>
+                <div class="text-[11px] text-emerald-800">आप जो फॉर्मेट चुनेंगे वही बिल प्रीव्यू, प्रिंट, HD फोटो और PDF में लागू होगा</div>
+              </div>
+              <button type="button" onclick="app.switchTab('bills')" class="px-3 h-9 rounded-xl bg-emerald-700 text-white text-[11px] font-extrabold shadow shrink-0">👁️ बिल प्रीव्यू देखें</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${BILL_FORMATS.map(bf => {
+                const active = (s.billFormat || 'modern') === bf.id;
+                return `<button type="button" onclick="app.setBillFormat('${bf.id}')" class="p-3 rounded-xl border-2 text-left transition flex items-start justify-between gap-2 ${active ? 'border-emerald-700 bg-white shadow-sm' : 'border-slate-200 bg-white/80 hover:border-emerald-300'}">
+                  <div>
+                    <div class="text-xs font-extrabold ${active ? 'text-emerald-900' : 'text-slate-800'}">${bf.icon} ${esc(bf.name)}</div>
+                    <div class="text-[10.5px] font-semibold text-slate-600 mt-0.5">${esc(bf.desc)}</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold shrink-0 ${active ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-500'}">${active ? '✓ चालू' : 'चुनें'}</span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+
           <!-- ऑटो रसीद सीरियल नंबर -->
           <div class="glass-card p-4 space-y-2.5 border-amber-300 bg-amber-50/40">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -6268,6 +7049,13 @@
         setBillKind: k => { playSfx('click'); ui.billKind = k; ui.billPartyId = ''; renderBillsTab(); },
         setBillParty: id => { ui.billPartyId = id; renderBillsTab(); },
         setBillRange: (f, t) => { if (f) ui.billFrom = f; if (t) ui.billTo = t; renderBillsTab(); },
+        setBillFormat: fmt => {
+          const allowed = ['modern', 'classic', 'invoice', 'thermal'];
+          state.settings.billFormat = allowed.includes(fmt) ? fmt : 'modern';
+          saveState(); playSfx('click'); renderActiveTab();
+          const hit = BILL_FORMATS.find(x => x.id === state.settings.billFormat);
+          toast(`✓ बिल फॉर्मेट: ${hit ? hit.icon + ' ' + hit.name : state.settings.billFormat}`);
+        },
         setBillMonthPreset: m => {
           const now = todayISO();
           if (m === 'this') { ui.billFrom = monthStartISO(now); ui.billTo = monthEndISO(now); }
@@ -6285,7 +7073,8 @@
           const cv = await buildHdPartyBillCanvas(bd);
           if (mode === 'png') cv.toBlob(b => shareOrDownloadFile(b, `bill_${safeName}.png`, 'दूध बिल', buildBillWaText(bd)), 'image/png');
           else {
-            const pdfBlob = canvasesToPdfBlob([cv]);
+            const isThermal = state.settings.billFormat === 'thermal';
+            const pdfBlob = canvasesToPdfBlob([cv], isThermal ? 226.77 : 595.28, isThermal ? null : 841.89);
             if (mode === 'pdf_download') { downloadBlob(pdfBlob, `bill_${safeName}_${bd.fromD}.pdf`); toast('✓ HD PDF डाउनलोड हो गई'); }
             else shareOrDownloadFile(pdfBlob, `bill_${safeName}_${bd.fromD}.pdf`, 'दूध बिल PDF', buildBillWaText(bd));
           }
