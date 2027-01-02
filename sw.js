@@ -1,6 +1,8 @@
-// वीर तेजाजी - गोदारा डेयरी फार्म (PWA Offline & Safe Sync Support)
-// कैश वर्ज़न v4: पुराने मोबाइलों में भी नया ऐप व सभी फीचर अपने-आप अपडेट हो जाएंगे
-const CACHE_NAME = 'godara-dairy-v4';
+// वीर तेजाजी - गोदारा डेयरी फार्म — PWA Service Worker (Offline एवं Safe Sync)
+// कैश वर्ज़न v5: GitHub Pages अपडेट होने पर सभी मोबाइलों में नया ऐप अपने-आप लोड होगा
+const CACHE_NAME = 'godara-dairy-v5';
+
+// ऐप की मुख्य स्थानीय फाइलें जिन्हें ऑफलाइन चलाने के लिए कैश किया जाता है
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,7 +10,10 @@ const CORE_ASSETS = [
   './icon.png'
 ];
 
-// Install इवेंट: हर फाइल को अलग-अलग कैश करें ताकि यदि icon.png न भी मिले तो भी बाकी फाइलें सुरक्षित कैश हों
+/**
+ * Install इवेंट: प्रत्येक फाइल को अलग-अलग सुरक्षित कैश करता है
+ * ताकि यदि कोई फाइल (जैसे icon.png) न भी मिले तो भी पूरा ऐप सफलतापूर्वक इंस्टॉल हो जाए
+ */
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
@@ -20,16 +25,19 @@ self.addEventListener('install', (event) => {
               await cache.put(assetUrl, response.clone());
             }
           } catch (err) {
-            // किसी एक फाइल के न मिलने पर बाकी कैशिंग न रुके
+            // किसी एक फाइल के उपलब्ध न होने पर बाकी कैशिंग जारी रखें
           }
         })
       );
     })
   );
+  // नए Service Worker को तुरंत सक्रिय स्थिति में भेजें
   self.skipWaiting();
 });
 
-// Activate इवेंट: पुराने कैश वर्ज़न (v1, v2, v3) को अपने-आप हटाएं
+/**
+ * Activate इवेंट: पुराने कैश वर्ज़न (v1, v2, v3, v4) को स्वतः हटाता है
+ */
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -38,19 +46,24 @@ self.addEventListener('activate', (event) => {
           .filter((key) => key !== CACHE_NAME)
           .map((oldKey) => caches.delete(oldKey))
       )
-    )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// क्लाइंट से तुरंत अपडेट का संदेश मिलने पर सक्रिय हों
+/**
+ * क्लाइंट से संदेश मिलने पर तुरंत नया वर्ज़न सक्रिय करने का विकल्प
+ */
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
 });
 
-// Fetch इवेंट: Google Sheet सिंक और बाहरी API को बिना रुकावट सीधे नेटवर्क पर भेजें
+/**
+ * Fetch इवेंट: Network-First रणनीति
+ * - Google Sheet सिंक API, Fonts और Tailwind CDN को बिना रोके सीधे इंटरनेट पर भेजता है
+ * - अपनी फाइलों को इंटरनेट होने पर ताज़ा लाता है और ऑफलाइन होने पर कैश से देता है
+ */
 self.addEventListener('fetch', (event) => {
   const req = event.request;
 
@@ -64,19 +77,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // बाहरी लिंक (Google Apps Script लाइव सिंक, Fonts, Tailwind CDN) को सीधे नेटवर्क पर जाने दें
-  // इससे ऑफलाइन होने पर भी Google Sheet API को कभी गलती से index.html नहीं मिलेगा
+  // बाहरी सर्वर (Google Apps Script, Google Fonts, Tailwind CDN आदि) को सीधे नेटवर्क पर जाने दें
   if (reqUrl.origin !== self.location.origin) {
     return;
   }
 
-  // Same-origin फाइलों के लिए Network-First रणनीति (इंटरनेट होने पर हमेशा ताज़ा ऐप दिखे)
   event.respondWith(
     fetch(req)
       .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const clone = res.clone();
-          // Query params (जैसे ?syncUrl=...) से डुप्लीकेट कैश बनने से बचाएं
+          // ?sync=... जैसे query params से डुप्लीकेट कैश बनने से रोकने के लिए साफ़ कुंजी रखें
           const cacheKey = req.mode === 'navigate' ? './index.html' : reqUrl.pathname;
           caches.open(CACHE_NAME)
             .then((cache) => cache.put(cacheKey, clone))
@@ -85,7 +96,7 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => {
-        // ऑफलाइन होने पर कैश से फाइल दें
+        // ऑफलाइन होने पर कैश से सुरक्षित उत्तर लौटाएँ
         if (req.mode === 'navigate') {
           return caches.match('./index.html', { ignoreSearch: true })
             .then((cached) => cached || caches.match('./', { ignoreSearch: true }));
