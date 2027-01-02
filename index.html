@@ -805,7 +805,15 @@
         analyticsAgingFilter: 'all',
         analyticsPunctSort: 'score_desc',
         analyticsBuyerSort: 'ltr_desc',
-        analyticsInactiveDays: 7
+        analyticsInactiveDays: 7,
+        // रसीद रजिस्टर (ग्राहक जमा, सप्लायर भुगतान व उधार खर्च भुगतान रसीदें)
+        rcptKindFilter: 'all', // 'all' | 'customer' | 'supplier' | 'expense'
+        rcptModeFilter: 'all', // 'all' | 'Cash' | 'UPI' | 'Bank'
+        rcptPeriod: 'thisMonth', // 'today' | 'thisMonth' | 'prevMonth' | 'all' | 'custom'
+        rcptFrom: monthStartISO(td),
+        rcptTo: monthEndISO(td),
+        rcptSearch: '',
+        rcptSort: 'date_desc' // 'date_desc' | 'date_asc' | 'amt_desc' | 'amt_asc' | 'no_desc'
       };
 
       let toastTimer = null;
@@ -3862,7 +3870,208 @@
           </div>`;
       }
 
-      // ==================== TAB 7: REPORTS + DUE PAYMENTS + CUSTOMER ANALYTICS ====================
+      // ==================== जमा एवं भुगतान रसीद रजिस्टर (रिपोर्ट मेनू) ====================
+      function getReceiptsPeriodRange() {
+        const now = todayISO();
+        if (ui.rcptPeriod === 'today') return { from: now, to: now, label: 'आज' };
+        if (ui.rcptPeriod === 'prevMonth') {
+          const [y, m] = now.split('-').map(Number);
+          const d = new Date(y, m - 2, 1);
+          const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+          return { from: iso, to: monthEndISO(iso), label: 'पिछला माह' };
+        }
+        if (ui.rcptPeriod === 'all') return { from: '2000-01-01', to: '2099-12-31', label: 'अब तक कुल' };
+        if (ui.rcptPeriod === 'custom') {
+          const fRaw = ui.rcptFrom || monthStartISO(now);
+          const tRaw = ui.rcptTo || now;
+          const f = fRaw > tRaw ? tRaw : fRaw;
+          const t = fRaw > tRaw ? fRaw : tRaw;
+          return { from: f, to: t, label: `${fmtDateIN(f)} - ${fmtDateIN(t)}` };
+        }
+        return { from: monthStartISO(now), to: monthEndISO(now), label: 'इस माह' };
+      }
+
+      function computeReceiptsList() {
+        const rg = getReceiptsPeriodRange();
+        const kFilt = ui.rcptKindFilter || 'all';
+        const mFilt = String(ui.rcptModeFilter || 'all').toLowerCase();
+        const q = (ui.rcptSearch || '').trim().toLowerCase();
+        const sortMode = ui.rcptSort || 'date_desc';
+
+        const allInPeriod = [];
+        const counts = { all: 0, customer: 0, supplier: 0, expense: 0 };
+        const sums = { customer: 0, supplier: 0, expense: 0, net: 0 };
+
+        const pushList = (list, kind) => {
+          (list || []).forEach((p, idx) => {
+            if (!p || !p.date) return;
+            if (p.date < rg.from || p.date > rg.to) return;
+            const partyId = kind === 'customer' ? p.customerId : (kind === 'supplier' ? p.supplierId : p.partyId);
+            const party = kind === 'customer'
+              ? state.customers.find(x => x.id === partyId)
+              : (kind === 'supplier'
+                ? state.suppliers.find(x => x.id === partyId)
+                : state.expenseParties.find(x => x.id === partyId));
+            const fallbackName = kind === 'customer' ? 'हटाया गया ग्राहक' : (kind === 'supplier' ? 'हटाया गया सप्लायर' : 'हटाई गई पार्टी');
+            const amt = Math.round((Number(p.amount) || 0) * 100) / 100;
+            const receiptNo = p.receiptNo || formatReceiptNo(kind, getYearFromISO(p.date), 1);
+
+            counts.all += 1;
+            counts[kind] += 1;
+            sums[kind] += amt;
+
+            allInPeriod.push({
+              id: p.id,
+              idx,
+              kind,
+              partyId,
+              partyExists: Boolean(party),
+              partyName: party ? party.name : fallbackName,
+              mobile: party ? (party.mobile || '') : '',
+              date: p.date,
+              amount: amt,
+              mode: p.mode || 'Cash',
+              note: p.note || '',
+              receiptNo
+            });
+          });
+        };
+
+        pushList(state.payments, 'customer');
+        pushList(state.supplierPayments, 'supplier');
+        pushList(state.expensePayments, 'expense');
+
+        sums.customer = Math.round(sums.customer * 100) / 100;
+        sums.supplier = Math.round(sums.supplier * 100) / 100;
+        sums.expense = Math.round(sums.expense * 100) / 100;
+        sums.net = Math.round((sums.customer - sums.supplier - sums.expense) * 100) / 100;
+
+        const filtered = allInPeriod.filter(item => {
+          if (kFilt !== 'all' && item.kind !== kFilt) return false;
+          if (mFilt !== 'all' && String(item.mode || 'Cash').toLowerCase() !== mFilt) return false;
+          if (q) {
+            const hay = `${item.receiptNo} ${item.partyName} ${item.mobile} ${item.note} ${item.mode}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        filtered.sort((a, b) => {
+          if (sortMode === 'date_asc') return String(a.date).localeCompare(String(b.date)) || (a.idx - b.idx);
+          if (sortMode === 'amt_desc') return b.amount - a.amount || String(b.date).localeCompare(String(a.date));
+          if (sortMode === 'amt_asc') return a.amount - b.amount || String(a.date).localeCompare(String(b.date));
+          if (sortMode === 'no_desc') {
+            const pa = parseReceiptNo(a.receiptNo) || { year: '0', seq: 0 };
+            const pb = parseReceiptNo(b.receiptNo) || { year: '0', seq: 0 };
+            return String(pb.year).localeCompare(String(pa.year)) || (pb.seq - pa.seq);
+          }
+          return String(b.date).localeCompare(String(a.date)) || (b.idx - a.idx);
+        });
+
+        const filteredTotal = Math.round(filtered.reduce((acc, x) => acc + x.amount, 0) * 100) / 100;
+        return { label: rg.label, counts, sums, items: filtered, filteredTotal };
+      }
+
+      function buildReceiptsReportHtml() {
+        const d = computeReceiptsList();
+        const kFilt = ui.rcptKindFilter || 'all';
+        const mFilt = ui.rcptModeFilter || 'all';
+        const sMode = ui.rcptSort || 'date_desc';
+
+        const kindMeta = {
+          customer: { label: 'ग्राहक जमा', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', card: 'bg-emerald-50/40 border-emerald-200', icon: '📥', sign: '+', amtCls: 'text-emerald-700' },
+          supplier: { label: 'सप्लायर भुगतान', badge: 'bg-sky-100 text-sky-800 border-sky-200', card: 'bg-sky-50/40 border-sky-200', icon: '📤', sign: '−', amtCls: 'text-sky-800' },
+          expense:  { label: 'उधार खर्च भुगतान', badge: 'bg-rose-100 text-rose-800 border-rose-200', card: 'bg-rose-50/40 border-rose-200', icon: '🏪', sign: '−', amtCls: 'text-rose-700' }
+        };
+
+        return `
+          <!-- सारांश KPI कार्ड -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="glass-card p-2.5 text-center border-emerald-200 bg-emerald-50/50">
+              <div class="text-[10px] font-bold text-emerald-800">📥 ग्राहक से जमा (${d.counts.customer})</div>
+              <div class="text-sm sm:text-base font-extrabold text-emerald-900">${fmtINR(d.sums.customer)}</div>
+            </div>
+            <div class="glass-card p-2.5 text-center border-sky-200 bg-sky-50/50">
+              <div class="text-[10px] font-bold text-sky-800">📤 सप्लायर भुगतान (${d.counts.supplier})</div>
+              <div class="text-sm sm:text-base font-extrabold text-sky-900">${fmtINR(d.sums.supplier)}</div>
+            </div>
+            <div class="glass-card p-2.5 text-center border-rose-200 bg-rose-50/50">
+              <div class="text-[10px] font-bold text-rose-800">🏪 उधार खर्च (${d.counts.expense})</div>
+              <div class="text-sm sm:text-base font-extrabold text-rose-900">${fmtINR(d.sums.expense)}</div>
+            </div>
+            <div class="glass-card p-2.5 text-center ${d.sums.net >= 0 ? 'border-teal-300 bg-teal-50/60' : 'border-amber-300 bg-amber-50/60'}">
+              <div class="text-[10px] font-bold text-slate-700">⚖️ शुद्ध रोकड़ (${d.label})</div>
+              <div class="text-sm sm:text-base font-extrabold ${d.sums.net >= 0 ? 'text-teal-900' : 'text-rose-700'}">${fmtINR(d.sums.net)}</div>
+            </div>
+          </div>
+
+          <!-- रसीद प्रकार फ़िल्टर बटन -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-white border border-slate-200 p-1.5 rounded-xl">
+            <button type="button" onclick="app.setRcptKindFilter('all')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${kFilt==='all' ? 'bg-slate-900 text-white shadow' : 'text-slate-700 hover:bg-slate-100'}">सभी रसीदें (${d.counts.all})</button>
+            <button type="button" onclick="app.setRcptKindFilter('customer')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${kFilt==='customer' ? 'bg-emerald-700 text-white shadow' : 'text-emerald-800 hover:bg-emerald-50'}">📥 ग्राहक जमा (${d.counts.customer})</button>
+            <button type="button" onclick="app.setRcptKindFilter('supplier')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${kFilt==='supplier' ? 'bg-sky-700 text-white shadow' : 'text-sky-800 hover:bg-sky-50'}">📤 सप्लायर भुगतान (${d.counts.supplier})</button>
+            <button type="button" onclick="app.setRcptKindFilter('expense')" class="h-9 rounded-lg text-[11px] font-extrabold transition ${kFilt==='expense' ? 'bg-rose-600 text-white shadow' : 'text-rose-800 hover:bg-rose-50'}">🏪 उधार खर्च (${d.counts.expense})</button>
+          </div>
+
+          <!-- माध्यम, क्रम और परिणाम योग -->
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px]">
+            <div class="flex flex-wrap items-center gap-2">
+              <select onchange="app.setRcptModeFilter(this.value)" class="h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 font-extrabold text-slate-800">
+                <option value="all" ${mFilt==='all'?'selected':''}>💳 सभी माध्यम</option>
+                <option value="Cash" ${mFilt==='Cash'?'selected':''}>💵 नकद (Cash)</option>
+                <option value="UPI" ${mFilt==='UPI'?'selected':''}>📱 UPI / PhonePe</option>
+                <option value="Bank" ${mFilt==='Bank'?'selected':''}>🏦 बैंक ट्रांसफर</option>
+              </select>
+              <select onchange="app.setRcptSort(this.value)" class="h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 font-extrabold text-slate-800">
+                <option value="date_desc" ${sMode==='date_desc'?'selected':''}>📅 नई तारीख पहले</option>
+                <option value="date_asc" ${sMode==='date_asc'?'selected':''}>📅 पुरानी तारीख पहले</option>
+                <option value="amt_desc" ${sMode==='amt_desc'?'selected':''}>₹ बड़ी राशि पहले</option>
+                <option value="amt_asc" ${sMode==='amt_asc'?'selected':''}>₹ छोटी राशि पहले</option>
+                <option value="no_desc" ${sMode==='no_desc'?'selected':''}>🔢 रसीद संख्या (नई पहले)</option>
+              </select>
+            </div>
+            <div class="font-extrabold text-slate-700">दिखाई गई रसीदें: <span class="text-slate-900">${d.items.length}</span>${kFilt !== 'all' ? ` • योग: <span class="text-emerald-800">${fmtINR(d.filteredTotal)}</span>` : ''}</div>
+          </div>
+
+          <!-- रसीद सूची -->
+          <div class="space-y-2">
+            ${d.items.length ? d.items.map(x => {
+              const km = kindMeta[x.kind] || kindMeta.customer;
+              const ledgerAction = x.kind === 'customer'
+                ? `app.openCustLedgerFromReport('${x.partyId}')`
+                : (x.kind === 'supplier'
+                  ? `app.openSupLedger('${x.partyId}');app.switchTab('purchase')`
+                  : `app.openExpPartyLedger('${x.partyId}');app.switchTab('expenses')`);
+              return `
+                <div class="glass-card p-3 border ${km.card} space-y-2">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-300 font-mono text-[10.5px] font-extrabold text-slate-900">${esc(x.receiptNo)}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border ${km.badge}">${km.icon} ${km.label}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[9.5px] font-bold text-slate-600">${esc(x.mode)}</span>
+                      </div>
+                      <div class="text-xs sm:text-sm font-extrabold text-slate-900 mt-1 truncate">${esc(x.partyName)}</div>
+                      <div class="text-[10.5px] font-semibold text-slate-600">📅 ${fmtDateIN(x.date)}${x.mobile ? ` • 📞 ${esc(x.mobile)}` : ''}${x.note ? ` • 📝 ${esc(x.note)}` : ''}</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-sm sm:text-base font-extrabold ${km.amtCls}">${km.sign}${fmtINR(x.amount)}</div>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
+                    ${x.partyExists ? `
+                      <button type="button" onclick="app.openReceiptById('${x.kind}','${x.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10.5px] font-extrabold shadow-sm">🧾 रसीद देखें</button>
+                      <button type="button" onclick="app.sendReceiptQuickWa('${x.kind}','${x.id}')" class="px-2.5 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white text-[10.5px] font-extrabold">💬 WA</button>
+                      <button type="button" onclick="${ledgerAction}" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10.5px] font-extrabold">📒 खाता</button>
+                    ` : `<span class="text-[10px] font-bold text-slate-400">पार्टी खाता हटाया जा चुका है</span>`}
+                    <button type="button" onclick="app.deletePayment('${x.kind}','${x.id}')" class="ml-auto px-2 py-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-[10.5px] font-extrabold">🗑️</button>
+                  </div>
+                </div>`;
+            }).join('') : `<div class="glass-card p-8 text-center text-xs font-bold text-slate-500">इस अवधि या फ़िल्टर में कोई जमा / भुगतान रसीद नहीं मिली।</div>`}
+          </div>`;
+      }
+
+      // ==================== TAB 7: REPORTS + DUE PAYMENTS + RECEIPTS + CUSTOMER ANALYTICS ====================
       function getDueFilterRange() {
         const now = todayISO();
         if (ui.dueFilter === 'prevMonthEnd') return { from: '', to: shiftISO(monthStartISO(now), -1), label: 'पिछले माह तक का बकाया (चालू माह बिक्री/खरीद छोड़कर, जमा घटाकर)' };
@@ -4034,11 +4243,34 @@
 
       function renderReportsTab() {
         const subBtns = `
-          <div class="grid grid-cols-3 gap-1.5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             <button type="button" onclick="app.setRepSubTab('summary')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='summary' ? 'bg-emerald-700 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">📈 सारांश</button>
             <button type="button" onclick="app.setRepSubTab('dues')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='dues' ? 'bg-amber-600 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">💰 बकाया (लेना/देना)</button>
+            <button type="button" onclick="app.setRepSubTab('receipts')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='receipts' ? 'bg-teal-700 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">🧾 रसीदें</button>
             <button type="button" onclick="app.setRepSubTab('analytics')" class="h-11 rounded-xl text-[11px] sm:text-xs font-extrabold ${ui.repSubTab==='analytics' ? 'bg-indigo-700 text-white shadow' : 'bg-white border border-slate-300 text-slate-700'}">🧠 ग्राहक विश्लेषण</button>
           </div>`;
+
+        if (ui.repSubTab === 'receipts') {
+          const pBtns = [['today', '☀️ आज'], ['thisMonth', '📆 इस माह'], ['prevMonth', '⏮️ पिछला माह'], ['all', '🗓️ कुल'], ['custom', '✏️ कस्टम']];
+          document.getElementById('tab-reports').innerHTML = `
+            ${subBtns}
+            <div class="glass-card p-3 space-y-2.5">
+              <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                ${pBtns.map(([k, l]) => `<button type="button" onclick="app.setRcptPeriod('${k}')" class="h-9 px-2 rounded-lg text-[10.5px] font-extrabold ${ui.rcptPeriod===k ? 'bg-slate-900 text-white shadow' : 'bg-slate-100 text-slate-700'}">${l}</button>`).join('')}
+              </div>
+              ${ui.rcptPeriod === 'custom' ? `<div class="grid grid-cols-2 gap-2">
+                <input type="date" value="${ui.rcptFrom}" onchange="app.setRcptCustomRange(this.value,'${ui.rcptTo}')" class="h-10 px-2.5 rounded-xl border border-slate-300 text-xs font-bold" />
+                <input type="date" value="${ui.rcptTo}" onchange="app.setRcptCustomRange('${ui.rcptFrom}',this.value)" class="h-10 px-2.5 rounded-xl border border-slate-300 text-xs font-bold" />
+              </div>` : ''}
+              <div class="flex flex-wrap gap-2">
+                <input type="search" id="rcptSearchIn" value="${esc(ui.rcptSearch)}" oninput="app.setRcptSearch(this.value)" placeholder="🔍 रसीद सं. (#GDF/2027-0001), नाम, मोबाइल या नोट खोजें..." class="flex-1 min-w-[170px] h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold" />
+                <button type="button" onclick="app.exportReceiptsCsv()" class="px-3 h-10 rounded-xl bg-slate-800 text-white text-xs font-extrabold">📥 CSV</button>
+                <button type="button" onclick="app.printReceiptsReport()" class="px-3 h-10 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">🖨️ प्रिंट</button>
+              </div>
+            </div>
+            <div id="receiptsBodyContainer" class="space-y-3">${buildReceiptsReportHtml()}</div>`;
+          return;
+        }
 
         if (ui.repSubTab === 'analytics') {
           const av = ui.analyticsView || 'aging';
@@ -5123,12 +5355,81 @@
           downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `expenses_${ui.expMonth}.csv`);
         },
 
-        // Reports, Dues & Customer Analytics
+        // Reports, Dues, Receipts & Customer Analytics
         setRepSubTab: t => { playSfx('click'); ui.repSubTab = t; renderReportsTab(); },
         setRepRange: (f, t) => { if (f) ui.repFrom = f; if (t) ui.repTo = t; renderReportsTab(); },
         setDueFilter: f => { playSfx('click'); ui.dueFilter = f; renderReportsTab(); },
         setDueCustomRange: (f, t) => { if (f) ui.dueCustomFrom = f; if (t) ui.dueCustomTo = t; renderReportsTab(); },
         setDueSearch: v => { ui.dueSearch = v; const el = document.getElementById('dueListsContainer'); if (el) el.innerHTML = buildDueListsHtml(); },
+
+        // रसीद रजिस्टर (रिपोर्ट मेनू) नियंत्रण
+        setRcptKindFilter: k => {
+          playSfx('click'); ui.rcptKindFilter = k || 'all';
+          const el = document.getElementById('receiptsBodyContainer'); if (el) el.innerHTML = buildReceiptsReportHtml();
+        },
+        setRcptModeFilter: m => {
+          playSfx('click'); ui.rcptModeFilter = m || 'all';
+          const el = document.getElementById('receiptsBodyContainer'); if (el) el.innerHTML = buildReceiptsReportHtml();
+        },
+        setRcptPeriod: p => { playSfx('click'); ui.rcptPeriod = p || 'thisMonth'; renderReportsTab(); },
+        setRcptCustomRange: (f, t) => { if (f) ui.rcptFrom = f; if (t) ui.rcptTo = t; renderReportsTab(); },
+        setRcptSort: s => {
+          playSfx('click'); ui.rcptSort = s || 'date_desc';
+          const el = document.getElementById('receiptsBodyContainer'); if (el) el.innerHTML = buildReceiptsReportHtml();
+        },
+        setRcptSearch: v => {
+          ui.rcptSearch = v;
+          const el = document.getElementById('receiptsBodyContainer'); if (el) el.innerHTML = buildReceiptsReportHtml();
+        },
+        sendReceiptQuickWa: (kind, payId) => {
+          const prev = activeReceipt;
+          activeReceipt = { kind, payId, includeCurMonth: Boolean(state.settings.receiptIncludeCurMonth) };
+          const rc = getReceiptContext();
+          activeReceipt = prev;
+          if (!rc) return;
+          const ph = (rc.party.mobile || '').replace(/\D/g, ''), num = ph.length === 10 ? '91' + ph : ph;
+          window.open(`https://wa.me/${num}?text=${encodeURIComponent(buildReceiptWaText(rc))}`, '_blank');
+        },
+        exportReceiptsCsv: () => {
+          try {
+            const d = computeReceiptsList();
+            const csvEsc = val => `"${String(val == null ? '' : val).replace(/"/g, '""')}"`;
+            const kindLabel = k => (k === 'customer' ? 'Customer Deposit' : (k === 'supplier' ? 'Supplier Payment' : 'Expense Payment'));
+            const rows = [['Receipt No', 'Type', 'Date', 'Name', 'Mobile', 'Mode', 'Amount', 'Note']];
+            d.items.forEach(x => rows.push([x.receiptNo, kindLabel(x.kind), x.date, x.partyName, x.mobile, x.mode, x.amount, x.note]));
+            downloadBlob(new Blob(['\uFEFF' + rows.map(r => r.map(csvEsc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), `receipts_${ui.rcptKindFilter}_${todayISO()}.csv`);
+            playSfx('save'); toast('✓ रसीद सूची CSV डाउनलोड हो गई');
+          } catch (err) { toast('⚠️ CSV बनाने में त्रुटि आई'); }
+        },
+        printReceiptsReport: () => {
+          try {
+            const d = computeReceiptsList();
+            const kLbl = k => (k === 'customer' ? 'ग्राहक जमा' : (k === 'supplier' ? 'सप्लायर भुगतान' : 'उधार खर्च भुगतान'));
+            const rowsHtml = d.items.length ? d.items.map((x, i) => `
+              <tr>
+                <td>${i + 1}</td>
+                <td style="font-family:monospace;font-weight:700;">${esc(x.receiptNo)}</td>
+                <td>${kLbl(x.kind)}</td>
+                <td>${fmtDateIN(x.date)}</td>
+                <td style="text-align:left;">${esc(x.partyName)}</td>
+                <td>${esc(x.mode)}</td>
+                <td style="text-align:right;font-weight:800;">${x.kind === 'customer' ? '+' : '−'}${fmtINR(x.amount)}</td>
+              </tr>`).join('') : '<tr><td colspan="7">कोई रसीद उपलब्ध नहीं</td></tr>';
+            const html = `<div class="html-bill-sheet">
+              <h2 style="font-size:18px;font-weight:800;text-align:center;">${esc(state.settings.dairyName || DEFAULT_NAME)}</h2>
+              <p style="text-align:center;font-size:12px;margin-bottom:4px;"><b>जमा एवं भुगतान रसीद रजिस्टर (${esc(d.label)})</b> — ${fmtDateIN(todayISO())}</p>
+              <p style="text-align:center;font-size:11px;color:#065f46;font-weight:700;margin-bottom:8px;">
+                ग्राहक जमा: ${fmtINR(d.sums.customer)} (${d.counts.customer}) | सप्लायर भुगतान: ${fmtINR(d.sums.supplier)} (${d.counts.supplier}) | उधार खर्च: ${fmtINR(d.sums.expense)} (${d.counts.expense}) | शुद्ध रोकड़: ${fmtINR(d.sums.net)}
+              </p>
+              <table class="bill-grid-table">
+                <thead><tr><th>#</th><th>रसीद सं.</th><th>प्रकार</th><th>तारीख</th><th>नाम</th><th>माध्यम</th><th>राशि</th></tr></thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>`;
+            document.getElementById('printArea').innerHTML = html;
+            window.print();
+          } catch (err) { toast('⚠️ प्रिंट तैयार करने में त्रुटि आई'); }
+        },
 
         setAnalyticsView: v => { playSfx('click'); ui.analyticsView = v; renderReportsTab(); },
         setAnalyticsPeriod: p => { playSfx('click'); ui.analyticsPeriod = p; renderReportsTab(); },
@@ -5488,7 +5789,6 @@
             state.sales.push({ id: uid('s'), date: d, shift: 'evening', customerId: 'c1', cowQty: 0, bufQty: 1, cowRate: 55, bufRate: 70, amount: 70 });
             if (i % 2 === 0) state.sales.push({ id: uid('s'), date: d, shift: 'morning', customerId: 'c2', cowQty: 2, bufQty: 0, cowRate: 55, bufRate: 70, amount: 110 });
           }
-          // निष्क्रिय / खरीद बंद ग्राहक उदाहरण (महेश जाट: 10 दिन पहले आखिरी बिक्री)
           state.sales.push({ id: uid('s'), date: shiftISO(now, -10), shift: 'morning', customerId: 'c3', cowQty: 0, bufQty: 2, cowRate: 55, bufRate: 70, amount: 140 });
           state.cashSales.push({ id: uid('cs'), date: now, shift: 'morning', name: 'फुटकर ग्राहक', mode: 'Cash', cowQty: 1, bufQty: 1, cowRate: 55, bufRate: 70, amount: 125, note: '' });
           state.payments.push({ id: uid('p'), customerId: 'c1', date: shiftISO(now, -3), amount: 500, mode: 'UPI', note: 'PhonePe', receiptNo: allocateReceiptNo('customer', shiftISO(now, -3)) });
